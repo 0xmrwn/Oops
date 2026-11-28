@@ -52,7 +52,7 @@ extension HelloDraft {
                    after: "can someone take a look at the PR before tonight? the fix is in `RetryPolicy.swift`",
                    frame: CGRect(x: 836, y: 300, width: 336, height: 318)),
         HelloDraft(app: .note, before: "ricordarsi di inviare il preventivo, e prenotare la salla per la riunione di venerdi",
-                   after: "ricordarsi di inviare il preventivo e prenotare la sala per la riunione di venerdì",
+                   after: "ricordarsi di inviare il preventivo, e prenotare la sala per la riunione di venerdì",
                    frame: CGRect(x: 384, y: 528, width: 432, height: 198), language: "it"),
         HelloDraft(app: .messenger, before: "الاجتماغ غدا الساعه العاشرة، لا تتاخر من فضلك", after: "الاجتماع غدا الساعة العاشرة، لا تتأخر من فضلك",
                    frame: CGRect(x: 28, y: 362, width: 336, height: 346), rightToLeft: true, language: "ar")

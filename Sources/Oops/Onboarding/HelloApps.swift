@@ -119,7 +119,7 @@ struct HelloChatApp: View {
         HStack(alignment: .top, spacing: u(8)) {
             avatar(warm: me, size: 24)
             VStack(alignment: .leading, spacing: u(4)) {
-                HStack(spacing: u(5)) { helloNameBar(me ? 34 : 48, .black.opacity(0.24)); Text(me ? "10:23" : "10:22").font(.system(size: u(9.5))).foregroundStyle(.secondary) }
+                HStack(spacing: u(5)) { helloNameBar(me ? 34 : 48, .black.opacity(0.24)); Text("10:22").font(.system(size: u(9.5))).foregroundStyle(.secondary) }
                     .padding(.top, u(2))
                 Text(text).font(.system(size: u(12.5))).fixedSize(horizontal: false, vertical: true)
             }

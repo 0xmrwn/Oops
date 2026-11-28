@@ -80,7 +80,7 @@ struct TryItTeamChat<Composer: View>: View {
         HStack(alignment: .top, spacing: 10) {
             squareAvatar(warm: me, size: 30)
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) { nameBar(me ? 44 : 62, .black.opacity(0.24)); Text(verbatim: me ? "10:23" : "10:22").font(.system(size: 10.5)).foregroundStyle(.secondary) }
+                HStack(spacing: 6) { nameBar(me ? 44 : 62, .black.opacity(0.24)); Text(verbatim: "10:22").font(.system(size: 10.5)).foregroundStyle(.secondary) }
                     .padding(.top, 2)
                 Text(verbatim: text).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
             }
