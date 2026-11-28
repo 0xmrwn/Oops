@@ -14,7 +14,7 @@ import SwiftUI
     static let reply = "Hi, thanks for your patience. We found an issue late yesterday that affects how the app retries failed uploads, and we "
         + "already have a fix that is being reviewed this morning, so unless something unexpected comes up we still expect to deliver on Thursday as planned."
     /// The played beat's answer.
-    static let shortened = "Hi, we found and fixed an upload issue yesterday. Delivery is still on track for Thursday."
+    static let shortened = "Hi, we found an upload issue yesterday and the fix is in review. Delivery is still on track for Thursday."
     /// The arrows' key codes, for the cardinal places.
     static let arrows: [ActionPlace: UInt32] = [.up: 126, .right: 124, .down: 125, .left: 123]
 
