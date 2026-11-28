@@ -399,8 +399,6 @@ def main():
             "YES",
             "-SoundsEnabled",
             "NO",
-            "-DebugActions",
-            "YES",
             "-ResultSeconds",
             "5",
         )

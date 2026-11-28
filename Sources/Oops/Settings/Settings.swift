@@ -14,14 +14,13 @@ struct SettingsView: View {
     private static let fade: CGFloat = 18
     /// Drops keyboard focus to the window, so no ring stays on a control of a page being hidden.
     var clearFocus: () -> Void = {}
-    /// The tabs this build shows; fixed for the life of the process.
-    private let tabs = SettingsTab.shown
+    private let tabs = SettingsTab.allCases
     /// Launch-only screenshot aid: `-SettingsPreviewTab dictate` (never persisted).
-    @State private var page = SettingsTab.launch(DebugFlags.settingsTab, visible: SettingsTab.shown)
+    @State private var page = SettingsTab.launch(DebugFlags.settingsTab)
     /// The page fading out: it stays enabled until its fade ends, so its controls never dim.
     @State private var leaving: SettingsTab?
     /// The page whose controls are live: the chosen one, set a frame before the switch animates.
-    @State private var enabled = SettingsTab.launch(DebugFlags.settingsTab, visible: SettingsTab.shown)
+    @State private var enabled = SettingsTab.launch(DebugFlags.settingsTab)
     /// General's drilled-in page. Launch-only aid: `-SettingsPreviewTab stats`, `changelog`, `debug`, `providers` or `apps`.
     @State private var generalDetail = GeneralDetail.launchPreview
     /// Fix's drilled-in page. Launch-only aid: `-SettingsPreviewTab try` or `customize`.
@@ -69,7 +68,7 @@ struct SettingsView: View {
                             ZStack(alignment: .topLeading) {
                                 ForEach(tabs) { candidate in
                                     GlassEffectContainer(spacing: 8) { pageContent(candidate) }
-                                        .modifier(PageSwap(position: SettingsTab.side(of: candidate, shown: page, in: tabs),
+                                        .modifier(PageSwap(position: SettingsTab.side(of: candidate, shown: page),
                                                            enabled: candidate == enabled || candidate == leaving,
                                                            reduceMotion: reduceMotion, lift: candidate == leaving ? lift : 0))
                                 }
@@ -318,7 +317,7 @@ struct SettingsView: View {
     @ViewBuilder private func pageContent(_ page: SettingsTab) -> some View {
         switch page {
         case .general:
-            GeneralPage(hasAccessibility: hasAccessibility, tabs: tabs, store: preferences.providers, preferences: preferences,
+            GeneralPage(hasAccessibility: hasAccessibility, store: preferences.providers, preferences: preferences,
                         detail: $generalDetail, open: open, preview: preview, previewPlacement: previewPlacement)
         case .fix: FixPage(store: preferences.providers, testEditor: testEditor, detail: $fixDetail)
         case .dictate: DictatePage(store: preferences.providers, detail: $dictateDetail)

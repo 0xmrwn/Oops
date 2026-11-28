@@ -29,8 +29,4 @@ final class FeatureAnnouncementTests: XCTestCase {
         XCTAssertNil(FeatureAnnouncement.pending(offered: [.fix, .dictate, .actions], on: [.fix, .dictate, .actions], announced: [.dictate]))
         XCTAssertNil(FeatureAnnouncement.pending(offered: [.fix, .dictate, .actions], on: [.actions], announced: [.dictate]))
     }
-
-    func testABuildThatDoesNotOfferActionsSaysNothingOfThem() {
-        XCTAssertNil(FeatureAnnouncement.pending(offered: [.fix, .dictate], on: [.fix], announced: [.dictate]))
-    }
 }

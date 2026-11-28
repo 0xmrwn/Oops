@@ -2,9 +2,6 @@ import OopsCore
 import SwiftUI
 
 extension SettingsTab {
-    /// The tabs this build shows: Actions only while its debug switch is on.
-    static var shown: [Self] { visible(actions: DebugFlags.actions) }
-
     var symbol: String {
         switch self {
         case .general: "gearshape"

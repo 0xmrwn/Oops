@@ -116,12 +116,8 @@ struct Shortcut: Codable, Equatable {
     }
 
     func shortcut(_ action: Action) -> Shortcut? {
-        guard Self.isAvailable(action) else { return nil }
-        return off.contains(action) ? nil : custom[action] ?? defaultShortcut(action)
+        off.contains(action) ? nil : custom[action] ?? defaultShortcut(action)
     }
-    /// Actions is built behind its debug switch: until it ships its shortcut reads as unset everywhere, so it never
-    /// registers, never clashes and never shows.
-    static func isAvailable(_ action: Action, actions: Bool = DebugFlags.actions) -> Bool { action != .actions || actions }
     func defaultShortcut(_ action: Action) -> Shortcut? { Self.defaultShortcut(action, w: KeyboardLayout.keyCode(for: "w")) }
     /// ⌃⌘W to fix, a chord most people can press and that apps leave free (D8), when the layout has a W
     /// (`w`, its key code). Dictate has none.

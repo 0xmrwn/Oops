@@ -7,8 +7,8 @@ import SwiftUI
 /// Later puts it away for good, and General's Turn on row stays. One pattern for every feature to come.
 @MainActor enum NewFeatures {
     static let key = "announcedFeatures"
-    /// The features this build offers at first run, in its order. Actions joins them behind its debug switch.
-    static var offered: [OnboardingFeature] { DebugFlags.actions ? [.fix, .dictate, .actions] : [.fix, .dictate] }
+    /// The features first run offers, in its order.
+    static var offered: [OnboardingFeature] { OnboardingFeature.allCases }
     static var announced: Set<OnboardingFeature> {
         Set((UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap(OnboardingFeature.init(rawValue:)))
     }

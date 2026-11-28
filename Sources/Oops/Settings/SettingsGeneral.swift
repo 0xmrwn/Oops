@@ -7,7 +7,6 @@ import SwiftUI
 /// glance, Providers, the apps Oops is off in, app-wide settings, the stats, then About.
 struct GeneralPage: View {
     let hasAccessibility: Bool
-    let tabs: [SettingsTab]
     let store: ProviderStore
     let preferences: Preferences
     /// Dictate's speech models and keyboard switching, for its overview row.
@@ -103,7 +102,7 @@ struct GeneralPage: View {
             // Nothing to correct with yet: Fix, Actions and Clean up with AI wait on this.
             let providers = store.overview
             if providers.noneSetUp { ProviderSetupCard(add: openProviders) }
-            FeatureOverview(tabs: tabs, store: store, local: local, keyboards: keyboards, open: open) { tab in
+            FeatureOverview(store: store, local: local, keyboards: keyboards, open: open) { tab in
                 open(tab)
                 // After the switch has begun, which stops any recorder on the page being left.
                 DispatchQueue.main.async { NotificationCenter.default.post(name: .settingsRecordShortcut, object: tab) }

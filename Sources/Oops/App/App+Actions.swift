@@ -22,6 +22,7 @@ extension AppDelegate {
         actions.agent.changed = { [weak self] in self?.menuBar?.agentChanged() }
         actions.agent.escape = { [weak self] in self?.armEscape(.agent, $0 ? [0] : []) }
         menuBar?.agent = { [weak actions] in actions?.agent }
+        menuBar?.actions = { [weak actions] in actions }
         actions.agent.refused = { [weak self] in self?.preferences.status = $0 }
         actions.agent.othersBusy = { [weak self, weak actions] in self?.session.isBusy == true || actions?.isBusy == true }
         actions.forgetFix = { [weak self] in

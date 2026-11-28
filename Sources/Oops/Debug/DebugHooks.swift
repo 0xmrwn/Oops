@@ -68,7 +68,7 @@ import OopsCore
         // library, so a run never depends on, or touches, a person's own actions. Fix's finished drop steps aside
         // first, as a person would wait it out.
         on("action-lab") { [weak self] info in
-            guard let self, DebugFlags.actions, Self.labIsInFront() else { return }
+            guard let self, Self.labIsInFront() else { return }
             guard let action = ActionLibrary.starters.actions.first(where: { $0.name == info["name"] }) else {
                 Self.record(["outcome": "unknown"], to: "actions.jsonl"); return
             }
@@ -76,12 +76,12 @@ import OopsCore
             self.recordAction(self.actions.run(.saved(action, value: info["value"].flatMap { $0.isEmpty ? nil : $0 })))
         }
         on("action-restore-lab") { [weak self] _ in
-            guard let self, DebugFlags.actions, Self.labIsInFront() else { return }
+            guard let self, Self.labIsInFront() else { return }
             self.recordAction(self.actions.restore())
         }
         // A held answer waits in the drop to be copied: the next case gets the drop back.
         on("action-dismiss-lab") { [weak self] _ in self?.actions.cancel() }
-        if DebugFlags.actions { observeWheelTriggers(on); observeAgentTriggers(on) }
+        observeWheelTriggers(on); observeAgentTriggers(on)
         // Compatibility runs: a scratch draft in the app the trigger names, and only while it is in front.
         on("app") { [weak self] info in
             guard let self, let bundle = info["bundle"], let action = info["action"] else { return }
