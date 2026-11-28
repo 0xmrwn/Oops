@@ -39,7 +39,7 @@ import OopsCore
         configureMainMenu()
         menuBar = MenuBar(preferences: preferences, session: session, dictation: { [weak self] in self?.dictation },
                           openSettings: { [weak self] in self?.settings.show() }, quit: { [weak self] in self?.quit() })
-        menuBar?.chooseAction = { [weak self] in self?.actionsShortcut() }
+        menuBar?.chooseAction = { [weak self] in self?.wheel.shortcut() }
         session.openSettings = { [weak self] in self?.settings.show() }
         session.retryInTry = { [weak self] in self?.correctInTry() }
         session.activeTry = { [weak self] in

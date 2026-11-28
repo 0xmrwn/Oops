@@ -28,7 +28,8 @@ import UniformTypeIdentifiers
     var agent: () -> AgentRun? = { nil }
     /// The Actions session, once Actions has been used: Restore last action puts back what it wrote.
     var actions: () -> ActionSession? = { nil }
-    /// What the Actions shortcut does: Choose an action does the same.
+    /// Opens the wheel. Never the shortcut's other job, taking a ready agent result back to its draft: the menu has
+    /// its own item for that.
     var chooseAction: () -> Void = {}
 
     init(preferences: Preferences, session: CorrectionSession, dictation: @escaping () -> DictationSession? = { nil },

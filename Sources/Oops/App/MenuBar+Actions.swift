@@ -1,8 +1,7 @@
 import AppKit
 import OopsCore
 
-/// Actions' section of the menu, while Actions has a shortcut (its switch): Choose an action, which opens the wheel as
-/// the shortcut does, and Restore last action, which puts back what the last action replaced while it can still be undone.
+/// Actions' section of the menu, while Actions has a shortcut (its switch): Choose an action, which opens the wheel, and Restore last action, which puts back what the last action replaced while it can still be undone.
 extension MenuBar {
     private enum Tag { static let separator = 0xAC71, header = 0xAC72, choose = 0xAC73, restore = 0xAC74 }
 
@@ -32,6 +31,13 @@ extension MenuBar {
     // Lets the menu close, and focus return to the draft, before the wheel looks for the caret.
     @objc func chooseAnAction() { Task { await Task.yield(); chooseAction() } }
 
-    // Lets the menu close before the restore reads the field.
-    @objc func restoreAction() { Task { await Task.yield(); _ = actions()?.restore() } }
+    // Lets the menu close before the restore reads the field. What an agent run wrote goes back through the run, which
+    // keeps its record while the drop changes hands.
+    @objc func restoreAction() {
+        Task {
+            await Task.yield()
+            guard let actions = actions() else { return }
+            if actions.agent.kept != nil { actions.agent.restore() } else { actions.restore() }
+        }
+    }
 }
