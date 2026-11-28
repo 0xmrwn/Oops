@@ -55,7 +55,8 @@ import OopsCore
         // and Escape while it records.
         shortcuts.invoke = { [weak self] action, phase, instant in
             // Any other shortcut means the person moved on: an open wheel steps aside first.
-            if phase == .pressed, action != .actions, DebugFlags.actions { self?.wheel.yield() }
+            // Only with an Actions shortcut, the only way the wheel opens, so Fix and Dictate never build the Actions session.
+            if phase == .pressed, action != .actions, ShortcutSettings.shared.shortcut(.actions) != nil { self?.wheel.yield() }
             switch (action, phase) {
             case (.correct, .pressed): self?.session.correct()
             case (.correct, .released): break

@@ -5,11 +5,11 @@ import Foundation
 // onboarding's Try it while it is in front (`restore` reverts the test editor's), or
 // `trigger correct-lab` (`restore-lab`) for a real correction (revert) of a lab's draft when it is in front,
 // `trigger action-lab <name> [value]` (`action-restore-lab`, `action-dismiss-lab`) to run a saved action on a lab's draft
-// when it is in front (Debug, `-DebugActions YES`), `trigger agent-lab <name> [value] [options]` to run it as an agent
+// when it is in front, `trigger agent-lab <name> [value] [options]` to run it as an agent
 // (`options` as DebugHooks+Agent reads them), `agent-try <name>` in Settings' Try, and `agent-act`, `agent-dismiss`, `agent-cancel`, `agent-state` or `agent-key <return|escape>` (posted at the HID level), wherever focus is,
 // `trigger wheel-shortcut` (`wheel-key <key> [down|up|tap]`, `wheel-keys <spec>`, `wheel-type <text>`, `wheel-mouse <move|click> <place|centre|outside>`,
 // `wheel-state`, `wheel-tap-probe`) to drive the Actions wheel over a lab in front, `trigger wheel-library <json>` to set
-// the wheel's actions without touching the saved ones (Debug, `-DebugActions YES`),
+// the wheel's actions without touching the saved ones,
 // `trigger insert-lab <text>` to insert text at the caret of a lab's field when it is in front,
 // `trigger turned-off-lab <off|on>` to turn Oops off in a lab in front, or press the drop's Turn on there,
 // `trigger menu` to open the menu bar menu, `trigger forget` to drop the last correction (no toggle carries over), or

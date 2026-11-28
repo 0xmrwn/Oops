@@ -4,13 +4,12 @@ import Testing
 
 struct GeneralDetailTests {
     @Test func `launch names open General's pages in any case`() {
-        let tabs = SettingsTab.visible(actions: true)
         for name in ["provider", "providers", "Providers", "PROVIDERS"] {
-            #expect(SettingsTab.launch(name, visible: tabs) == .general)
+            #expect(SettingsTab.launch(name) == .general)
             #expect(GeneralDetail.launch(name) == .providers)
         }
         for name in ["apps", "Apps"] {
-            #expect(SettingsTab.launch(name, visible: tabs) == .general)
+            #expect(SettingsTab.launch(name) == .general)
             #expect(GeneralDetail.launch(name) == .apps)
         }
         #expect(GeneralDetail.launch("Stats") == .stats)

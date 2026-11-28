@@ -53,13 +53,6 @@ import XCTest
         XCTAssertEqual(ShortcutSettings.Action.actions.tab, .actions)
     }
 
-    func testActionsIsUnsetWithoutItsDebugSwitch() {
-        XCTAssertFalse(ShortcutSettings.isAvailable(.actions, actions: false))
-        XCTAssertTrue(ShortcutSettings.isAvailable(.actions, actions: true))
-        XCTAssertTrue(ShortcutSettings.isAvailable(.correct, actions: false))
-        XCTAssertTrue(ShortcutSettings.isAvailable(.dictate, actions: false))
-    }
-
     func testHotkeyIdentitiesKeepTheirPlaces() {
         let router = HotkeyRouter(ShortcutSettings.Action.allCases)
         XCTAssertEqual(router.identity(of: .correct), 1)

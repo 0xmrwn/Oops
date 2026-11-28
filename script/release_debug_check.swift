@@ -11,10 +11,10 @@ import Foundation
             "DiagnosticsRemoteTrigger": true, "StubProvider": "/tmp/should-not-load", "ProbeState": "/tmp/should-not-write",
             "DebugLogDirectory": "/tmp/should-not-write", "PerfHarness": "settings", "PerfSeconds": 30,
             "SettingsPreviewProviders": true, "SettingsPreviewUpdate": "available", "SettingsPreviewStats": true,
-            "DebugActions": true, "DebugDictationModel": "/tmp/model.gguf",
+            "DebugDictationModel": "/tmp/model.gguf",
             "DebugDictationAudioFile": "/tmp/should-not-play.wav", "DebugMicrophoneAccess": "denied",
         ])
-        precondition(!DebugFlags.actions && DebugFlags.dictationModel == nil && DebugFlags.dictationAudioFile == nil)
+        precondition(DebugFlags.dictationModel == nil && DebugFlags.dictationAudioFile == nil)
         precondition(DebugFlags.microphoneAccess == nil)
         precondition(!DebugFlags.labTriggers && DebugFlags.stubProvider == nil && DebugFlags.probeState == nil)
         precondition(DebugFlags.debugLogDirectory == nil && DebugFlags.perfHarness == nil && DebugFlags.perfSeconds == 0)

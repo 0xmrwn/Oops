@@ -16,10 +16,8 @@ enum DebugFlags {
     private static func argument(_ name: String) -> Bool { false }
     #endif
 
-    // MARK: Features still being built
+    // MARK: Actions
 
-    /// Actions, hidden until it ships: `-DebugActions YES`.
-    static var actions: Bool { bool("DebugActions") }
     /// `-DebugWheelSlow YES`: the Actions wheel's motion at a quarter speed, for frame-by-frame captures.
     static var wheelSlow: Bool { bool("DebugWheelSlow") }
     /// `-DebugTypingUnavailable <bundle id>`: that app is treated as one where the wheel's centre can't take typing.

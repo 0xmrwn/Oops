@@ -4,7 +4,6 @@ import SwiftUI
 /// General's map of the features: one row each with its name, what it uses under it and its shortcut, or a
 /// Turn on button while it has no shortcut. A row opens its tab.
 struct FeatureOverview: View {
-    let tabs: [SettingsTab]
     let store: ProviderStore
     let local: LocalModels
     let keyboards: KeyboardModelDriver
@@ -13,9 +12,8 @@ struct FeatureOverview: View {
     let turnOn: (SettingsTab) -> Void
 
     var body: some View {
-        let features = tabs.filter { [.fix, .dictate, .actions].contains($0) }
         VStack(spacing: 0) {
-            ForEach(features, id: \.self) { tab in
+            ForEach([SettingsTab.fix, .dictate, .actions], id: \.self) { tab in
                 row(tab)
             }
         }
@@ -79,7 +77,6 @@ struct FeatureOverview: View {
                 : DictateModelCard.name(language)
             return FeatureSetup(mark: .speech(DictateModelCard.maker(option.reference)), value: option.name, detail: detail)
         default:
-            // Only here, so General with Actions hidden never loads (or writes) its library.
             let count = ActionLibraryModel.shared.library.actions.count
             return FeatureSetup(value: count == 0 ? "No actions" : count == 1 ? "1 action" : "\(count) actions")
         }

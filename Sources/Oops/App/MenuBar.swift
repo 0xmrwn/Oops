@@ -5,8 +5,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The menu bar eyes and their menu: a status line, Fix's items (Fix text or Cancel, Restore last correction,
-/// the copy fallbacks), Dictate's while it is on (Paste last dictation, Recent dictations), then the front app's switch, Settings
-/// and Quit. Each feature's items sit under its name once both are there.
+/// the copy fallbacks), Dictate's while it is on (Paste last dictation, Recent dictations), Actions' while it is on (Restore
+/// last action), then the front app's switch, Settings and Quit. Each feature's items sit under its name once another is there.
 @MainActor final class MenuBar: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let preferences: Preferences
     private let session: CorrectionSession
@@ -17,13 +17,17 @@ import UniformTypeIdentifiers
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let statusLine = NSMenuItem()
     private let status = StatusLine()
-    /// Shown only while Dictate is on: its items, and the headers that tell the two features apart.
+    /// Shown only while Dictate is on: its items.
     private var dictateOnly: [NSMenuItem] = []
+    /// Fix's header, shown only while another feature's section is there to tell it apart from.
+    private var fixHeader: [NSMenuItem] = []
     /// The newest dictations in history, rebuilt each time the menu opens; hidden while there are none.
     private let recent = NSMenuItem(title: "Recent dictations", action: nil, keyEquivalent: "")
     private(set) var menuOpen = false
     /// The Actions session's agent run, once Actions has been used: its state shows under the status line.
     var agent: () -> AgentRun? = { nil }
+    /// The Actions session, once Actions has been used: Restore last action puts back what it wrote.
+    var actions: () -> ActionSession? = { nil }
 
     init(preferences: Preferences, session: CorrectionSession, dictation: @escaping () -> DictationSession? = { nil },
          openSettings: @escaping () -> Void, quit: @escaping () -> Void) {
@@ -37,8 +41,8 @@ import UniformTypeIdentifiers
         statusLine.view = host
         menu.addItem(statusLine)
         installAgentItems(in: menu)
-        dictateOnly = [.separator(), .sectionHeader(title: "Fix")]
-        dictateOnly.forEach(menu.addItem)
+        fixHeader = [.separator(), .sectionHeader(title: "Fix")]
+        fixHeader.forEach(menu.addItem)
         menu.addItem(withTitle: "Fix text", action: #selector(fix), keyEquivalent: "").image = Self.symbol(ShortcutSettings.Action.correct.symbol)
         menu.addItem(withTitle: "Restore last correction", action: #selector(restore), keyEquivalent: "").image =
             Self.symbol("arrow.uturn.backward")
@@ -51,7 +55,8 @@ import UniformTypeIdentifiers
         recent.submenu = NSMenu()
         dictate.forEach(menu.addItem)
         menu.addItem(recent)
-        dictateOnly += dictate + [recent]
+        dictateOnly = dictate + [recent]
+        installActionsItems(in: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Turn off", action: #selector(toggleApp), keyEquivalent: "")
         menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").image = Self.symbol("gearshape")
@@ -102,6 +107,7 @@ import UniformTypeIdentifiers
         case #selector(restore): session.canRestore
         case #selector(copyOriginal): session.originalForRecovery != nil
         case #selector(pasteLast): dictation()?.canPasteLast == true
+        case #selector(restoreAction): canRestoreAction
         default: true
         }
     }
@@ -113,6 +119,8 @@ import UniformTypeIdentifiers
         // Dictate's shortcut is its switch: without one, dictation is off and so is its part of the menu.
         let dictating = dictation() != nil && ShortcutSettings.shared.shortcut(.dictate) != nil
         for item in dictateOnly { item.isHidden = !dictating }
+        let acting = updateActionsItems()
+        for item in fixHeader { item.isHidden = !dictating && !acting }
         updateRecent(dictating ? DictationHistoryModel.shared.recent() : [])
         for item in menu.items {
             switch item.action {

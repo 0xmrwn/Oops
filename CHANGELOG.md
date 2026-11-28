@@ -4,6 +4,9 @@ Written by hand for people using Oops, not from commits: list what someone would
 
 ## 0.3.0 (unreleased)
 
+- **Actions is new.** Press its shortcut where you're typing and a wheel of actions opens. Point at one with an arrow key and let go, and Oops runs it on your draft, or on what you selected, and writes the result in its place. It starts with Sharpen prompt, Translate, Shorten and Tone, and you can type an instruction instead of choosing one. To undo, press the drop's undo button while the result shows, open the wheel again and choose Restore where the action was, or choose Restore last action in the menu bar menu.
+- Turn Actions on from the card under the menu bar eyes after this update, or in Settings → Actions. Setting Oops up for the first time now offers Actions beside Fix and Dictate.
+- Settings → Actions is where you edit your actions and add your own, up to eight, and choose what each one runs with: a model, or Claude Code as an agent that can search the web.
 - In Settings → Fix, the model list has a search field: type part of a model's or a provider's name to find it.
 - The drop's words, such as a fix's count and time, are in slightly larger, easier-to-read type, with a little more room after the eyes.
 - Settings → General shows what each feature uses under its name: Fix's model and effort, Dictate's speech model and language, or what's left to set up.

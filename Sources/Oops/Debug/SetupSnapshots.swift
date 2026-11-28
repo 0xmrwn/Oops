@@ -68,15 +68,15 @@ import SwiftUI
             set(step)
             write(TryItStepView(step: step) {}, dot: 3, eyes: nil, wallpaper: wallpaper, size: size, to: directory.appendingPathComponent("try-\(name).png"))
         }
-        if DebugFlags.actions { writeActions(to: directory, size: size, wallpaper: wallpaper, fixText: fixText) }
+        writeActions(to: directory, size: size, wallpaper: wallpaper, fixText: fixText)
         for (name, eyes) in [("1-menu-bar", true), ("2-eyes-hidden", false)] {
             let step = HomeStep(saves: false)
             step.previewEyes = eyes
             write(HomeStepView(step: step), dot: 4, eyes: (step.look, 0, 0), wallpaper: wallpaper, size: size, to: directory.appendingPathComponent("home-\(name).png"))
         }
         writeProvider(to: directory, size: size, wallpaper: wallpaper)
-        let choices: [(String, Set<OnboardingFeature>)] = [("1-both", [.fix, .dictate]), ("2-fix", [.fix]), ("3-dictate", [.dictate]), ("4-none", [])]
-            + (DebugFlags.actions ? [("5-all", [.fix, .dictate, .actions]), ("6-actions", [.actions])] : [])
+        let choices: [(String, Set<OnboardingFeature>)] = [("1-both", [.fix, .dictate]), ("2-fix", [.fix]), ("3-dictate", [.dictate]), ("4-none", []),
+                                                            ("5-all", [.fix, .dictate, .actions]), ("6-actions", [.actions])]
         for (name, chosen) in choices {
             let step = FeaturesStep(saves: false)
             step.seed(chosen)
@@ -85,7 +85,7 @@ import SwiftUI
         }
     }
 
-    /// With `-DebugActions YES`: the Shortcut step on Actions' keys after Fix's and Dictate's, and the wheel's beat.
+    /// The Shortcut step on Actions' keys after Fix's and Dictate's, and the wheel's beat.
     private static func writeActions(to directory: URL, size: CGSize, wallpaper: CGImage, fixText: Shortcut) {
         let dictate = ShortcutStep(saves: false, action: .dictate), actions = ShortcutStep(saves: false, action: .actions)
         let fix = ShortcutStep(saves: false)
