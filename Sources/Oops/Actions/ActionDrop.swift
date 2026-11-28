@@ -42,6 +42,8 @@ struct ActionDropControls {
     private let owner: DropOwner
     private let locate: @MainActor (AXUIElement) async -> CapsulePlacement.Geometry?
     var controls = ActionDropControls()
+    /// Told each state the drop shows: first run's Try it follows a real run through it.
+    var watch: ((ActionDropState) -> Void)?
     private var panel: CapsulePanel { owner.panel }
     private var model: CapsuleModel { owner.panel.model }
     /// The shared model is Actions' to change only while its view is the one in the panel.
@@ -72,6 +74,7 @@ struct ActionDropControls {
 
     func show(_ state: ActionDropState, geometry: CapsulePlacement.Geometry?, element: AXUIElement?) {
         guard showing else { return }
+        watch?(state)
         panel.cancelTimedHide()
         model.canRevert = false
         switch state {

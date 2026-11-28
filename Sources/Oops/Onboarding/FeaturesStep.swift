@@ -17,11 +17,11 @@ import SwiftUI
             chosen = [only]
         } else if saves, OnboardingWindow.finished {
             // Show welcome: what is on now. A run that saves nothing plays a first run.
-            chosen = Set(OnboardingFeature.allCases.filter { ShortcutSettings.shared.shortcut($0.action) != nil })
+            chosen = Set(NewFeatures.offered.filter { ShortcutSettings.shared.shortcut($0.action) != nil })
         } else if saves, let saved {
-            chosen = Set(saved.compactMap(OnboardingFeature.init(rawValue:)))
+            chosen = Set(saved.compactMap(OnboardingFeature.init(rawValue:))).intersection(NewFeatures.offered)
         } else {
-            chosen = Set(OnboardingFeature.allCases)
+            chosen = Set(NewFeatures.offered)
         }
     }
 
@@ -33,11 +33,12 @@ import SwiftUI
     }
 
     /// Continue: the shortcut is the switch, so a feature left out loses its shortcut. Fix gets its default
-    /// back when chosen; Dictate's is recorded at the Shortcut step.
+    /// back when chosen; Dictate's and Actions' are recorded at the Shortcut step. A feature this build doesn't
+    /// offer keeps what it has.
     func commit() {
         guard saves else { return }
         UserDefaults.standard.set(chosen.map(\.rawValue).sorted(), forKey: Self.key)
-        for feature in OnboardingFeature.allCases where !chosen.contains(feature) { ShortcutSettings.shared.turnOff(feature.action) }
+        for feature in NewFeatures.offered where !chosen.contains(feature) { ShortcutSettings.shared.turnOff(feature.action) }
         if chosen.contains(.fix), ShortcutSettings.shared.off.contains(.correct) { try? ShortcutSettings.shared.set(.correct, nil) }
     }
 
@@ -48,7 +49,13 @@ import SwiftUI
 
 extension OnboardingFeature {
     /// The shortcut that switches the feature on.
-    var action: ShortcutSettings.Action { self == .fix ? .correct : .dictate }
+    var action: ShortcutSettings.Action {
+        switch self {
+        case .fix: .correct
+        case .dictate: .dictate
+        case .actions: .actions
+        }
+    }
     /// The feature's name, as its Settings tab has it.
     var title: String { action.tab.rawValue }
 }

@@ -146,10 +146,12 @@ struct TryItChat: View {
     let step: TryItStep
     /// The spoken beat, once Fix's is done: its thread, and its composer in place of the reply's.
     var dictate: DictateTryStep?
+    /// The wheel's beat, likewise.
+    var actions: ActionsTryStep?
     private let blue = Color(red: 0.04, green: 0.52, blue: 1)
 
     var body: some View {
-        let conversation = dictate?.conversation ?? step.conversation
+        let conversation = actions?.conversation ?? dictate?.conversation ?? step.conversation
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 TrafficLights().padding(.init(top: 13, leading: 8, bottom: 10, trailing: 0))
@@ -194,7 +196,9 @@ struct TryItChat: View {
     /// Live, the real text view the pipeline corrects; replaying (and offscreen), the reply as text,
     /// its fixed words flashed as the drop flashes them in other apps.
     @ViewBuilder private var composer: some View {
-        if let dictate {
+        if let actions {
+            ActionsTryComposer(step: actions)
+        } else if let dictate {
             DictateTryComposer(step: dictate)
         } else if step.isLive, DebugFlags.setupSnapshots == nil {
             TryItEditor(model: step.fixture).frame(height: 78)

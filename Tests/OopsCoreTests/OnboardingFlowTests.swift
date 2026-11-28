@@ -12,12 +12,28 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(OnboardingStep.setup(for: [.dictate]), [.features, .shortcut, .accessibility, .tryIt, .home])
     }
 
+    func testActionsBringTheProviderStepTheirStartersRunOn() {
+        XCTAssertEqual(OnboardingStep.setup(for: [.actions]), [.features, .provider, .shortcut, .accessibility, .tryIt, .home])
+        XCTAssertEqual(OnboardingStep.setup(for: [.dictate, .actions]), [.features, .provider, .shortcut, .accessibility, .tryIt, .home])
+        XCTAssertEqual(OnboardingStep.setup(for: [.fix, .dictate, .actions]), [.features, .provider, .shortcut, .accessibility, .tryIt, .home])
+    }
+
     func testDictatesTryNeedsItsShortcutSaved() {
-        XCTAssertEqual(OnboardingStep.tries(for: [.fix, .dictate], dictateShortcut: true), [.fix, .dictate])
-        XCTAssertEqual(OnboardingStep.tries(for: [.fix, .dictate], dictateShortcut: false), [.fix])
-        XCTAssertEqual(OnboardingStep.tries(for: [.dictate], dictateShortcut: true), [.dictate])
-        XCTAssertEqual(OnboardingStep.tries(for: [.dictate], dictateShortcut: false), [])
-        XCTAssertEqual(OnboardingStep.tries(for: [.fix], dictateShortcut: true), [.fix])
+        XCTAssertEqual(OnboardingStep.tries(for: [.fix, .dictate], dictateShortcut: true, actionsShortcut: false), [.fix, .dictate])
+        XCTAssertEqual(OnboardingStep.tries(for: [.fix, .dictate], dictateShortcut: false, actionsShortcut: false), [.fix])
+        XCTAssertEqual(OnboardingStep.tries(for: [.dictate], dictateShortcut: true, actionsShortcut: false), [.dictate])
+        XCTAssertEqual(OnboardingStep.tries(for: [.dictate], dictateShortcut: false, actionsShortcut: false), [])
+        XCTAssertEqual(OnboardingStep.tries(for: [.fix], dictateShortcut: true, actionsShortcut: true), [.fix])
+    }
+
+    func testTheWheelsTryComesLastAndNeedsItsShortcutSaved() {
+        XCTAssertEqual(OnboardingStep.tries(for: [.fix, .dictate, .actions], dictateShortcut: true, actionsShortcut: true), [.fix, .dictate, .actions])
+        XCTAssertEqual(OnboardingStep.tries(for: [.fix, .actions], dictateShortcut: false, actionsShortcut: true), [.fix, .actions])
+        XCTAssertEqual(OnboardingStep.tries(for: [.actions], dictateShortcut: false, actionsShortcut: true), [.actions])
+        // Skipped at the Shortcut step, Actions stays off and its beat is passed over.
+        XCTAssertEqual(OnboardingStep.tries(for: [.fix, .dictate, .actions], dictateShortcut: true, actionsShortcut: false), [.fix, .dictate])
+        XCTAssertEqual(OnboardingStep.tries(for: [.actions], dictateShortcut: true, actionsShortcut: false), [])
+        XCTAssertEqual(OnboardingStep.tryIt.next(in: OnboardingStep.setup(for: [.actions]), tries: []), .home)
     }
 
     func testTryItWithNothingToTryIsPassedOver() {

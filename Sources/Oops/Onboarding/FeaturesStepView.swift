@@ -12,7 +12,8 @@ struct FeaturesStepView: View {
 
     var body: some View {
         let moving = visible && !reduceMotion
-        OnboardingStepLayout(height: 400) { column } primary: {
+        // A row more, Actions' among them, makes the column taller by a row.
+        OnboardingStepLayout(height: NewFeatures.offered.count > 2 ? 498 : 400) { column } primary: {
             if !step.chosen.isEmpty {
                 OnboardingNextButton(title: "Continue", action: next).transition(.scale(scale: 0.9).combined(with: .opacity))
             }
@@ -28,7 +29,7 @@ struct FeaturesStepView: View {
                 .anchorPreference(key: OnboardingDropKey.self, value: .bounds) { ["step": $0] }
             Text("What should Oops do?").font(.system(size: 26, weight: .semibold)).padding(.top, 20)
             GlassEffectContainer(spacing: 14) {
-                VStack(spacing: 14) { ForEach(OnboardingFeature.allCases, id: \.self, content: row) }
+                VStack(spacing: 14) { ForEach(NewFeatures.offered, id: \.self, content: row) }
             }
             .padding(.top, 34)
         }
@@ -41,7 +42,7 @@ struct FeaturesStepView: View {
         return Toggle(isOn: Binding(get: { isOn }, set: { _ in step.toggle(feature) })) {
             HStack(spacing: 16) {
                 // Settings' own symbols, so a tab there is recognised from here.
-                Label(feature.title, systemImage: (feature == .fix ? SettingsTab.fix : .dictate).symbol)
+                Label(feature.title, systemImage: feature.action.tab.symbol)
                     .font(.system(size: 20, weight: .semibold)).labelStyle(FeatureLabel())
                     .shadow(color: .black.opacity(0.35), radius: 3)
                     .frame(width: 128, alignment: .leading)
@@ -49,6 +50,7 @@ struct FeaturesStepView: View {
                     switch feature {
                     case .fix: FixPreview(previews: previews)
                     case .dictate: DictatePreview(previews: previews)
+                    case .actions: ActionsRowPreview(previews: previews)
                     }
                 }
                 .opacity(isOn ? 1 : 0.4)
@@ -66,7 +68,7 @@ struct FeaturesStepView: View {
     }
 }
 
-/// A row's symbol and name: the symbol in a column of its own, so the two names line up.
+/// A row's symbol and name: the symbol in a column of its own, so the names line up.
 private struct FeatureLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 10) {

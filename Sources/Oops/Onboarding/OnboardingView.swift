@@ -20,12 +20,15 @@ struct OnboardingView: View {
     @State private var providers: ProviderStep
     @State private var shortcut: ShortcutStep
     @State private var dictateShortcut: ShortcutStep
+    @State private var actionsShortcut: ShortcutStep
     @State private var microphone: MicrophoneStep
     @State private var accessibility = AccessibilityStep()
     @State private var tryIt: TryItStep
     @State private var dictateTry: DictateTryStep
-    /// Try it has moved from Fix's beat to the spoken one.
+    @State private var actionsTry: ActionsTryStep
+    /// Try it has moved from Fix's beat to the spoken one, or on to the wheel's.
     @State private var speaking = false
+    @State private var shortening = false
     @State private var home: HomeStep
     @State private var step = Step.hello
     /// The companion drop has left Hello's finale for the step's header.
@@ -43,6 +46,9 @@ struct OnboardingView: View {
         _shortcut = State(initialValue: shortcut)
         let dictateShortcut = ShortcutStep(saves: preferences != nil, action: .dictate)
         _dictateShortcut = State(initialValue: dictateShortcut)
+        let actionsShortcut = ShortcutStep(saves: preferences != nil, action: .actions)
+        _actionsShortcut = State(initialValue: actionsShortcut)
+        _actionsTry = State(initialValue: ActionsTryStep(preferences: preferences, keys: actionsShortcut))
         _dictateTry = State(initialValue: DictateTryStep(preferences: preferences, keys: dictateShortcut, speech: speech))
         _microphone = State(initialValue: MicrophoneStep(saves: preferences != nil))
         // Try it's Change records with the Shortcut step's own recorder.
@@ -70,10 +76,18 @@ struct OnboardingView: View {
         withAnimation(.easeInOut(duration: 0.45)) { speaking = true }
     }
 
-    /// Try it's beats as things stand: Dictate's needs its shortcut saved, which a run that saves nothing only plays.
+    /// The last beat's reply is sent, and Léa asks for a lift: the reply Oops wrote waits for the wheel.
+    private func shorten(after beat: OnboardingFeature) {
+        actionsTry.earlier = beat == .dictate ? dictateTry.thread : tryIt.conversation.messages + [(tryIt.sentText, true)]
+        withAnimation(.easeInOut(duration: 0.45)) { shortening = true }
+    }
+
+    /// Try it's beats as things stand: Dictate's and the wheel's need their shortcuts saved, which a run that saves
+    /// nothing only plays.
     private var tries: [OnboardingFeature] {
         Step.tries(for: Set(OnboardingFeature.allCases.filter(asksFor)),
-                   dictateShortcut: !dictateShortcut.saves || ShortcutSettings.shared.shortcut(.dictate) != nil)
+                   dictateShortcut: !dictateShortcut.saves || ShortcutSettings.shared.shortcut(.dictate) != nil,
+                   actionsShortcut: !actionsShortcut.saves || ShortcutSettings.shared.shortcut(.actions) != nil)
     }
 
     private func advance() {
@@ -103,15 +117,19 @@ struct OnboardingView: View {
                 ProviderStepView(step: providers, next: leaveProvider).transition(setup.first == .provider ? entrance : .opacity)
             case .shortcut:
                 ShortcutStepView(fix: asksFor(.fix) ? shortcut : nil, dictate: asksFor(.dictate) ? dictateShortcut : nil,
-                                 microphone: microphone, next: advance)
+                                 actions: asksFor(.actions) ? actionsShortcut : nil, microphone: microphone, next: advance)
                     .transition(.opacity)
             case .accessibility:
                 AccessibilityStepView(step: accessibility, next: advance).transition(.opacity)
             case .tryIt:
-                if speaking || !asksFor(.fix) {
-                    DictateTryView(step: dictateTry, fix: tryIt, next: advance, change: changeDictateShortcut).transition(.opacity)
+                if shortening || tries.first == .actions {
+                    ActionsTryView(step: actionsTry, fix: tryIt, next: advance).transition(.opacity)
+                } else if speaking || !asksFor(.fix) {
+                    DictateTryView(step: dictateTry, fix: tryIt, next: { tries.contains(.actions) ? shorten(after: .dictate) : advance() },
+                                   change: changeDictateShortcut).transition(.opacity)
                 } else {
-                    TryItStepView(step: tryIt, next: { tries.contains(.dictate) ? speak() : advance() }).transition(.opacity)
+                    TryItStepView(step: tryIt, next: { tries.contains(.dictate) ? speak() : tries.contains(.actions) ? shorten(after: .fix) : advance() })
+                        .transition(.opacity)
                 }
             case .home:
                 HomeStepView(step: home).transition(.opacity)
@@ -151,9 +169,9 @@ struct OnboardingView: View {
         }
         .onAppear {
             OnboardingWindow.shared.tryIt = tryIt
-            if turningOn == .dictate {
+            if let turningOn {
                 director.settle(); step = .shortcut; dropAtStep = true
-                speech.start()
+                if turningOn == .dictate { speech.start() }
                 return
             }
             #if DEBUG
@@ -180,7 +198,9 @@ struct OnboardingView: View {
             if resumable, now != .hello { UserDefaults.standard.set(now.rawValue, forKey: OnboardingWindow.resumeKey) }
         }
         .environment(\.onboardingEffectsVisible, presentation.visible)
-        .onDisappear { director.stop(); providers.stop(); shortcut.stop(); dictateShortcut.stop(); accessibility.stop(); tryIt.stop(); dictateTry.stop() }
+        .onDisappear { director.stop(); providers.stop(); shortcut.stop(); dictateShortcut.stop(); actionsShortcut.stop(); accessibility.stop(); tryIt.stop()
+            dictateTry.stop(); actionsTry.stop()
+        }
     }
 
     /// The pill's "Use an OpenAI key": the Provider step's own API setup, opened on OpenAI, from whichever step this is.
@@ -221,9 +241,11 @@ struct OnboardingView: View {
         }
     }
 
-    /// The eyes follow whichever recorder is on stage: Dictate's once Fix's is in, or alone.
+    /// The eyes follow whichever recorder is on stage: the first not in yet (Dictate's until the microphone is too),
+    /// else the last.
     private var shortcutEyes: (CGSize, Double, Double) {
-        let keys = asksFor(.dictate) && (!asksFor(.fix) || shortcut.phase == .accepted) ? dictateShortcut : shortcut
+        let order = [(OnboardingFeature.fix, shortcut), (.dictate, dictateShortcut), (.actions, actionsShortcut)].filter { asksFor($0.0) }.map(\.1)
+        let keys = order.first { $0.phase != .accepted || ($0 === dictateShortcut && microphone.state != .granted) } ?? order.last ?? shortcut
         let refused = microphone.state == .refused
         return (keys.look, refused ? 0.55 : keys.lid, refused ? 0 : keys.check)
     }
