@@ -5,8 +5,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The menu bar eyes and their menu: a status line, Fix's items (Fix text or Cancel, Restore last correction,
-/// the copy fallbacks), Dictate's while it is on (Paste last dictation, Recent dictations), Actions' while it is on (Restore
-/// last action), then the front app's switch, Settings and Quit. Each feature's items sit under its name once another is there.
+/// the copy fallbacks), Dictate's while it is on (Paste last dictation, Recent dictations), Actions' while it is on (Choose an action,
+/// Restore last action), then the front app's switch, Settings and Quit. Each feature's items sit under its name once another is there.
 @MainActor final class MenuBar: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let preferences: Preferences
     private let session: CorrectionSession
@@ -28,6 +28,8 @@ import UniformTypeIdentifiers
     var agent: () -> AgentRun? = { nil }
     /// The Actions session, once Actions has been used: Restore last action puts back what it wrote.
     var actions: () -> ActionSession? = { nil }
+    /// What the Actions shortcut does: Choose an action does the same.
+    var chooseAction: () -> Void = {}
 
     init(preferences: Preferences, session: CorrectionSession, dictation: @escaping () -> DictationSession? = { nil },
          openSettings: @escaping () -> Void, quit: @escaping () -> Void) {
@@ -168,7 +170,7 @@ import UniformTypeIdentifiers
 
     /// The action's chord, if it has one, drawn on the right like Settings and Quit. The global hotkey
     /// owns it; a status menu only matches key equivalents while it is open.
-    private func showChord(_ action: ShortcutSettings.Action, on item: NSMenuItem) {
+    func showChord(_ action: ShortcutSettings.Action, on item: NSMenuItem) {
         let chord = ShortcutSettings.shared.shortcut(action)?.keyEquivalent
         item.keyEquivalent = chord?.key ?? ""
         item.keyEquivalentModifierMask = chord?.modifiers ?? []
