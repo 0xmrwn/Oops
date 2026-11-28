@@ -42,8 +42,9 @@ struct ActionDropControls {
     private let owner: DropOwner
     private let locate: @MainActor (AXUIElement) async -> CapsulePlacement.Geometry?
     var controls = ActionDropControls()
-    /// Told each state the drop shows: first run's Try it follows a real run through it.
-    var watch: ((ActionDropState) -> Void)?
+    /// Told each state the drop shows, and nil when it leaves without one (a cancel): first run's Try it follows a
+    /// real run through it.
+    var watch: ((ActionDropState?) -> Void)?
     private var panel: CapsulePanel { owner.panel }
     private var model: CapsuleModel { owner.panel.model }
     /// The shared model is Actions' to change only while its view is the one in the panel.
@@ -105,7 +106,11 @@ struct ActionDropControls {
         get { showing && model.canRevert }
         set { if showing { model.canRevert = newValue } }
     }
-    func leave() { if showing { panel.hide() } }
+    func leave() {
+        guard showing else { return }
+        watch?(nil)
+        panel.hide()
+    }
 
     /// Copies the held answer, then the drop says so as Fix's does.
     private func copy() {

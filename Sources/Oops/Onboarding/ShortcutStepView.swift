@@ -12,6 +12,8 @@ struct ShortcutStepView: View {
     let next: () -> Void
     /// The place in `order` of the keys on stage; until the step appears, the first not pressed yet.
     @State private var shown: Int?
+    /// The beat on the check before the next recorder: it ends with the step, so a skip meanwhile starts nothing.
+    @State private var handoff: Task<Void, Never>?
 
     init(fix: ShortcutStep?, dictate: ShortcutStep?, actions: ShortcutStep? = nil, microphone: MicrophoneStep, next: @escaping () -> Void) {
         self.fix = fix; self.dictate = dictate; self.actions = actions; self.microphone = microphone; self.next = next
@@ -41,7 +43,10 @@ struct ShortcutStepView: View {
         .animation(.spring(duration: 0.5, bounce: 0.3), value: ready)
         .animation(.spring(duration: 0.5, bounce: 0.3), value: refused)
         .onAppear { shown = current; step?.start() }
-        .onDisappear { for keys in order where !keys.isMirroring { keys.stop() } }
+        .onDisappear {
+            handoff?.cancel()
+            for keys in order where !keys.isMirroring { keys.stop() }
+        }
         .onChange(of: fix?.phase) { moveOn() }
         .onChange(of: dictate?.phase) { _, phase in
             guard phase == .accepted else { return }
@@ -59,9 +64,10 @@ struct ShortcutStepView: View {
     private func moveOn() {
         guard let step, step.phase == .accepted, step !== dictate || microphone.state == .granted, current + 1 < order.count else { return }
         let from = current
-        Task {
+        handoff?.cancel()
+        handoff = Task {
             try? await Task.sleep(for: .seconds(0.9))
-            guard current == from, step.phase == .accepted else { return }
+            guard !Task.isCancelled, current == from, step.phase == .accepted else { return }
             step.stop()
             withAnimation(.spring(duration: 0.55, bounce: 0.25)) { shown = from + 1 }
             order[from + 1].start()

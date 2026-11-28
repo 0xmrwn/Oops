@@ -31,9 +31,11 @@ import SwiftUI
     /// Every preview, over and over, each at its own pace so the rows never move in step.
     func play() async {
         defer { rest() }
+        // Actions' row is there only while it is offered: no wheel turns for a row that isn't.
+        let acts = NewFeatures.offered.contains(.actions)
         async let fixing: Void = fix()
         async let dictating: Void = dictate()
-        async let acting: Void = actions.play()
+        async let acting: Void = acts ? actions.play() : ()
         _ = await (fixing, dictating, acting)
     }
 

@@ -93,7 +93,11 @@ import SwiftUI
 
     func stop() {
         deciding?.cancel(); deciding = nil
+        // A played run cut short (the speech pill's provider detour) can't finish on return: it goes back to the
+        // start, so the keys open the wheel again and Skip shows.
+        if playing != nil, case .working = phase { phase = .ready; wheel.pose(open: false) }
         playing?.cancel(); playing = nil
+        flashed = false
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         observers.forEach(NotificationCenter.default.removeObserver); observers = []
@@ -109,7 +113,8 @@ import SwiftUI
 
     // MARK: Live
 
-    /// The real wheel and the real run, followed from their own reports while this window is the one in front.
+    /// The real wheel and the real run, followed from their own reports: a wheel opened in this window, and the run
+    /// it starts wherever the person goes before it ends; one started elsewhere is not the step's.
     private func follow(_ delegate: AppDelegate) {
         let library = ActionLibraryModel.shared.library
         action = library.firstRunAction; count = library.actions.count
@@ -118,8 +123,12 @@ import SwiftUI
         // A registered hotkey never reaches the window: the keys light from what the hotkeys report.
         keys.mirror { false }
         let here = { NSApp.isActive && NSApp.mainWindow?.identifier == ShortcutStep.window }
-        delegate.wheel.watch = { [weak self] open, ran in if here() { self?.wheel(open: open, ran: ran) } }
-        (delegate.actions.drop as? ActionDropOwner)?.watch = { [weak self] state in if here() { self?.dropped(state) } }
+        var openedHere = false, mine = false
+        delegate.wheel.watch = { [weak self] open, ran in
+            if open { openedHere = here() } else if ran != nil || openedHere { mine = openedHere }
+            if openedHere { self?.wheel(open: open, ran: ran) }
+        }
+        (delegate.actions.drop as? ActionDropOwner)?.watch = { [weak self] state in if mine { self?.dropped(state) } }
         // The composer becomes the real text view with this render.
         DispatchQueue.main.async { [weak self] in self?.fixture.editor?.focus() }
     }
@@ -139,8 +148,10 @@ import SwiftUI
         }
     }
 
-    private func dropped(_ state: ActionDropState) {
+    private func dropped(_ state: ActionDropState?) {
         switch state {
+        // Cancelled from the drop: the beat waits for another try, or a skip.
+        case nil: if case .working = phase { set(.ready) }
         case let .working(name): set(.working(name))
         case let .done(name, seconds, _): set(.done(name, seconds: seconds))
         case let .held(reason): set(.failed(reason))
