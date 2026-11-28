@@ -79,6 +79,9 @@ struct OnboardingView: View {
     /// The last beat's reply is sent, and Léa asks for a lift: the reply Oops wrote waits for the wheel.
     private func shorten(after beat: OnboardingFeature) {
         actionsTry.earlier = beat == .dictate ? dictateTry.thread : tryIt.conversation.messages + [(tryIt.sentText, true)]
+        // The beat leaving gives the hotkeys back as it stops: now, not as its view fades out after the wheel's has
+        // appeared, or a played wheel beat would never hear its shortcut.
+        if beat == .dictate { dictateTry.stop() } else { tryIt.stop() }
         withAnimation(.easeInOut(duration: 0.45)) { shortening = true }
     }
 

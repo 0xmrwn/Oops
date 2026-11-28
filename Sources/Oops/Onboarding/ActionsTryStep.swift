@@ -163,12 +163,13 @@ import SwiftUI
     /// A run that can't be the real one: the step hears the shortcut and the arrow itself, and the wheel is drawn
     /// small beneath the reply.
     private func play() {
-        ShortcutSettings.shared.pause()
         keys.mirror { [weak self] in
             guard let self else { return false }
             if phase == .open { close() } else if phase == .ready { open() }
             return true
         }
+        // After the mirror: keys that were still recording for the Shortcut step give the hotkeys back as they turn.
+        ShortcutSettings.shared.pause()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window?.identifier == ShortcutStep.window, phase == .open else { return event }
             // The shortcut goes on to close it; the open wheel takes every other key, as the real one does.
