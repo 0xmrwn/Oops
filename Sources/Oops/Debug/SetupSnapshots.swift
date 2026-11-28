@@ -68,6 +68,7 @@ import SwiftUI
             set(step)
             write(TryItStepView(step: step) {}, dot: 3, eyes: nil, wallpaper: wallpaper, size: size, to: directory.appendingPathComponent("try-\(name).png"))
         }
+        if DebugFlags.actions { writeActions(to: directory, size: size, wallpaper: wallpaper, fixText: fixText) }
         for (name, eyes) in [("1-menu-bar", true), ("2-eyes-hidden", false)] {
             let step = HomeStep(saves: false)
             step.previewEyes = eyes
@@ -75,11 +76,36 @@ import SwiftUI
         }
         writeProvider(to: directory, size: size, wallpaper: wallpaper)
         let choices: [(String, Set<OnboardingFeature>)] = [("1-both", [.fix, .dictate]), ("2-fix", [.fix]), ("3-dictate", [.dictate]), ("4-none", [])]
+            + (DebugFlags.actions ? [("5-all", [.fix, .dictate, .actions]), ("6-actions", [.actions])] : [])
         for (name, chosen) in choices {
             let step = FeaturesStep(saves: false)
             step.seed(chosen)
             write(FeaturesStepView(step: step) {}, dot: 0, steps: OnboardingStep.setup(for: chosen).count, eyes: (step.look, 0, 0),
                   wallpaper: wallpaper, size: size, to: directory.appendingPathComponent("features-\(name).png"))
+        }
+    }
+
+    /// With `-DebugActions YES`: the Shortcut step on Actions' keys after Fix's and Dictate's, and the wheel's beat.
+    private static func writeActions(to directory: URL, size: CGSize, wallpaper: CGImage, fixText: Shortcut) {
+        let dictate = ShortcutStep(saves: false, action: .dictate), actions = ShortcutStep(saves: false, action: .actions)
+        let fix = ShortcutStep(saves: false)
+        fix.seed(fixText, phase: .accepted, glow: 0.3)
+        dictate.seed(ShortcutStep.suggestion(.dictate, taken: { _ in false }), phase: .accepted, glow: 0.3)
+        actions.seed(ShortcutStep.suggestion(.actions, taken: { _ in false }), phase: .waiting)
+        let microphone = MicrophoneStep(saves: false)
+        microphone.ask()
+        write(ShortcutStepView(fix: fix, dictate: dictate, actions: actions, microphone: microphone) {}, dot: 2, steps: 6,
+              eyes: (actions.look, actions.lid, actions.check), wallpaper: wallpaper, size: size, to: directory.appendingPathComponent("shortcut-13-actions.png"))
+        let moments: [(String, (ActionsTryStep) -> Void)] = [
+            ("1-ready", { $0.seed(.ready) }), ("2-open", { $0.seed(.open, open: true) }), ("3-working", { $0.seed(.working("Shorten")) }),
+            ("4-done", { $0.seed(.done("Shorten", seconds: 1.3), shortened: true) }), ("5-played", { $0.seed(.done("Shorten", seconds: nil), shortened: true) }),
+        ]
+        for (name, set) in moments {
+            let step = ActionsTryStep(preferences: nil, keys: actions)
+            step.earlier = [("still on for dinner tomorrow?", false), ("yes! the ramen place near your work, 8?", true)]
+            set(step)
+            write(ActionsTryView(step: step, fix: TryItStep(preferences: nil, shortcuts: fix)) {}, dot: 4, steps: 6, eyes: nil, wallpaper: wallpaper, size: size,
+                  to: directory.appendingPathComponent("try-actions-\(name).png"))
         }
     }
 

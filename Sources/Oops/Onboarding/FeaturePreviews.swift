@@ -3,10 +3,12 @@ import SwiftUI
 
 /// The choice step's previews, one per row: each feature at work on the row's glass, drawn by the app's own
 /// parts. Fix's is Hello's typed draft and its real correction, lit as the Try page lights one; Dictate's is the
-/// drop's own voice, then the words the speech engine returned for Hello's clip, landing whole as they do on release.
+/// drop's own voice, then the words the speech engine returned for Hello's clip, landing whole as they do on release;
+/// Actions' is the wheel picking a starter and what it wrote (`ActionsRowPreview`).
 @MainActor @Observable final class FeaturePreviews {
     let draft = HelloWindowState(HelloDraft.typed)
     let voice: DictationDropModel
+    let actions = ActionsPreviewModel()
     /// The voice is speaking; its words land once it stops.
     private(set) var speaking = false
     private(set) var heard = ""
@@ -23,14 +25,18 @@ import SwiftUI
         loudness.stop()
         draft.typed = nil; draft.corrected = true; draft.flash = 0
         speaking = false; heard = HelloDraft.spoken
+        actions.rest()
     }
 
-    /// Both previews, over and over, each at its own pace so the rows never move in step.
+    /// Every preview, over and over, each at its own pace so the rows never move in step.
     func play() async {
         defer { rest() }
+        // Actions' row is there only while it is offered: no wheel turns for a row that isn't.
+        let acts = NewFeatures.offered.contains(.actions)
         async let fixing: Void = fix()
         async let dictating: Void = dictate()
-        _ = await (fixing, dictating)
+        async let acting: Void = acts ? actions.play() : ()
+        _ = await (fixing, dictating, acting)
     }
 
     /// The voice alone, for as long as it is shown: the new-feature card's.

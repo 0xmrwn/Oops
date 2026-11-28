@@ -7,8 +7,8 @@ import SwiftUI
 /// Later puts it away for good, and General's Turn on row stays. One pattern for every feature to come.
 @MainActor enum NewFeatures {
     static let key = "announcedFeatures"
-    /// The features this build offers at first run.
-    static var offered: [OnboardingFeature] { [.fix, .dictate] }
+    /// The features this build offers at first run, in its order. Actions joins them behind its debug switch.
+    static var offered: [OnboardingFeature] { DebugFlags.actions ? [.fix, .dictate, .actions] : [.fix, .dictate] }
     static var announced: Set<OnboardingFeature> {
         Set((UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap(OnboardingFeature.init(rawValue:)))
     }
@@ -67,14 +67,21 @@ struct NewFeatureCardView: View {
     let feature: OnboardingFeature
     let done: (_ turnOn: Bool) -> Void
     @State private var shown = false
-    @State private var voice = FeaturePreviews()
+    @State private var previews = FeaturePreviews()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
-                VoicePreview(model: voice.voice, dark: scheme == .dark, scale: 0.7).accessibilityHidden(true)
+                Group {
+                    if feature == .actions {
+                        MiniWheel(model: previews.actions, ink: .primary).padding(.horizontal, 8)
+                    } else {
+                        VoicePreview(model: previews.voice, dark: scheme == .dark, scale: 0.7)
+                    }
+                }
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("New in Oops").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                     Text(feature.title).font(.system(size: 17, weight: .semibold))
@@ -93,7 +100,10 @@ struct NewFeatureCardView: View {
         .opacity(shown ? 1 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.top, 8).padding(.trailing, 16)
-        .task { if !reduceMotion { await voice.listen() } }
+        .task {
+            guard !reduceMotion else { return }
+            if feature == .actions { await previews.actions.turn() } else { await previews.listen() }
+        }
         .onAppear { withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.5, bounce: 0.3).delay(0.3)) { shown = true } }
         // The panel never becomes key, and its buttons must not look switched off for it.
         .environment(\.controlActiveState, .key)

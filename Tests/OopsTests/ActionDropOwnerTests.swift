@@ -65,6 +65,19 @@ import Testing
         #expect(ended == 1, "the drop is Fix's now")
     }
 
+    @Test func `a watcher hears a run leave without an outcome`() throws {
+        let fixture = try Fixture()
+        var seen: [ActionDropState?] = []
+        fixture.actions.watch = { seen.append($0) }
+        #expect(fixture.actions.claim(busy: { false }))
+        fixture.actions.show(.working("Shorten"), geometry: nil, element: nil)
+        fixture.actions.leave()
+        #expect(seen == [.working("Shorten"), nil])
+        #expect(fixture.fix.holdDrop())
+        fixture.actions.leave()
+        #expect(seen.count == 2, "a drop that is Fix's now is not the run's to end")
+    }
+
     @MainActor private final class Fixture {
         let drop = DropOwner()
         let fix: CorrectionSession

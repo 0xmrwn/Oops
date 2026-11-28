@@ -105,8 +105,9 @@ import SwiftUI
         UserDefaults.standard.set(true, forKey: Self.finishedKey)
         UserDefaults.standard.removeObject(forKey: Self.resumeKey)
         UserDefaults.standard.removeObject(forKey: FeaturesStep.key)
-        // First run offered every feature this build has: none of them is news later.
-        NewFeatures.markAnnounced(NewFeatures.offered)
+        // First run offered every feature this build has: none of them is news later. A card's run offered only its
+        // own, so the next feature's card still comes.
+        NewFeatures.markAnnounced(turningOn.map { [$0] } ?? NewFeatures.offered)
     }
 
     /// Closing ends Hello (its sounds included) and releases the window, as Settings does.

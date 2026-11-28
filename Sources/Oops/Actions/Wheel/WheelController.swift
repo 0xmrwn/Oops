@@ -19,6 +19,8 @@ import QuartzCore
     private let makeKeys: MakeKeys
     /// Says in the status line why the wheel didn't open.
     var refused: (_ message: String) -> Void = { _ in }
+    /// Told as an opening begins and as it closes, with what it ran: first run's Try it follows the real wheel through it.
+    var watch: ((_ open: Bool, _ ran: ActionInvocation?) -> Void)?
 
     var wheel = Wheel()
     var motion = WheelMotion()
@@ -114,6 +116,7 @@ import QuartzCore
         ring = [:]; queued = []; pressed = nil; settledTold = false
         motion = WheelMotion(reduceMotion: Self.reduceMotion)
         openedAt = CACurrentMediaTime()
+        watch?(true, nil)
         apply(wheel.open(library, restorable: restorable, typing: typingHere(), at: openedAt))
         let timer = Timer(timeInterval: 0.016, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.advance() }
@@ -288,7 +291,9 @@ import QuartzCore
                 report(run)
             case .close:
                 endOpen()
-                endTyping(ran: effects.contains { if case .run = $0 { true } else { false } })
+                let ran = effects.lazy.compactMap { if case let .run(invocation) = $0 { invocation } else { nil } }.first
+                watch?(false, ran)
+                endTyping(ran: ran != nil)
                 kept = nil
                 retract(after: selecting ? 0.12 : 0)
             case let .bloomChoices(places):

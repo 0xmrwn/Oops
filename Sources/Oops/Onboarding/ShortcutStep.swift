@@ -24,7 +24,7 @@ import SwiftUI
     /// The onboarding window's identifier: the step only listens to keys pressed there.
     static let window = NSUserInterfaceItemIdentifier("onboarding")
 
-    /// Fix text, or Dictate: the feature whose shortcut the keycaps record.
+    /// Fix text, Dictate or Actions: the feature whose shortcut the keycaps record.
     @ObservationIgnored let action: ShortcutSettings.Action
     private(set) var shortcut: Shortcut?
     private(set) var phase = Phase.waiting
@@ -57,13 +57,18 @@ import SwiftUI
         shortcut = ShortcutSettings.shared.shortcut(action) ?? Self.suggestion(action)
     }
 
-    /// Dictate has no default, so first run suggests one: ⌃⌘X, a neighbour of Fix's ⌃⌘W that macOS leaves free,
+    /// Dictate and Actions have no default, so first run suggests one: ⌃⌘X and ⌃⌘A, in the family of Fix's ⌃⌘W,
     /// unless another action already has it. Pressing it is what saves it.
-    private static func suggestion(_ action: ShortcutSettings.Action) -> Shortcut? {
-        guard action == .dictate, let x = KeyboardLayout.keyCode(for: "x") else { return nil }
-        let chord = Shortcut(keyCode: x, modifiers: UInt32(controlKey | cmdKey))
-        let taken = ShortcutSettings.Action.allCases.contains { ShortcutSettings.shared.shortcut($0) == chord }
-        return taken ? nil : chord
+    static func suggestion(_ action: ShortcutSettings.Action, keyCode: (String) -> UInt32? = { KeyboardLayout.keyCode(for: $0) },
+                           taken: (Shortcut) -> Bool = { chord in ShortcutSettings.Action.allCases.contains { ShortcutSettings.shared.shortcut($0) == chord } }) -> Shortcut? {
+        let letter: String? = switch action {
+        case .dictate: "x"
+        case .actions: "a"
+        default: nil
+        }
+        guard let code = letter.flatMap(keyCode) else { return nil }
+        let chord = Shortcut(keyCode: code, modifiers: UInt32(controlKey | cmdKey))
+        return taken(chord) ? nil : chord
     }
 
     /// ⌃⌥⇧⌘ in the system's order.

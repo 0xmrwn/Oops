@@ -1,21 +1,32 @@
 import SwiftUI
 
 /// The Shortcut step over Hello's wallpaper, under the same companion drop as Provider: the eyes watch
-/// the keycaps and turn into a check once the shortcut is pressed. With both features chosen it records
-/// Fix's shortcut, which then steps aside for Dictate's; accepting Dictate's is when the microphone is asked for.
+/// the keycaps and turn into a check once the shortcut is pressed. With several features chosen it records
+/// Fix's shortcut, then Dictate's, then Actions', each stepping aside for the next once it is in; accepting
+/// Dictate's is when the microphone is asked for, and Actions' keys wait for its answer.
 struct ShortcutStepView: View {
     let fix: ShortcutStep?
     let dictate: ShortcutStep?
+    var actions: ShortcutStep?
     let microphone: MicrophoneStep
     let next: () -> Void
-    /// Fix's shortcut is in and Dictate's keys have taken its place.
-    @State private var onDictate = false
+    /// The place in `order` of the keys on stage; until the step appears, the first not pressed yet.
+    @State private var shown: Int?
+    /// The beat on the check before the next recorder: it ends with the step, so a skip meanwhile starts nothing.
+    @State private var handoff: Task<Void, Never>?
 
-    /// The recorder whose keys show: Fix's, then Dictate's.
-    private var step: ShortcutStep? { onDictate || fix == nil ? dictate : fix }
+    init(fix: ShortcutStep?, dictate: ShortcutStep?, actions: ShortcutStep? = nil, microphone: MicrophoneStep, next: @escaping () -> Void) {
+        self.fix = fix; self.dictate = dictate; self.actions = actions; self.microphone = microphone; self.next = next
+    }
+
+    /// The recorders, in the order they take the stage.
+    private var order: [ShortcutStep] { [fix, dictate, actions].compactMap(\.self) }
+    private var current: Int { shown ?? order.firstIndex { $0.phase != .accepted } ?? 0 }
+    /// The recorder whose keys show.
+    private var step: ShortcutStep? { order.indices.contains(current) ? order[current] : nil }
     private var refused: Bool { step === dictate && microphone.state == .refused }
     private var ready: Bool {
-        fix?.phase ?? .accepted == .accepted && dictate?.phase ?? .accepted == .accepted && (dictate == nil || microphone.state == .granted)
+        order.allSatisfy { $0.phase == .accepted } && (dictate == nil || microphone.state == .granted)
     }
 
     var body: some View {
@@ -31,34 +42,45 @@ struct ShortcutStepView: View {
         }
         .animation(.spring(duration: 0.5, bounce: 0.3), value: ready)
         .animation(.spring(duration: 0.5, bounce: 0.3), value: refused)
-        .onAppear { onDictate = fix == nil || (fix?.phase == .accepted && dictate != nil && dictate?.phase != .accepted); step?.start() }
-        .onDisappear { for keys in [fix, dictate] where keys?.isMirroring == false { keys?.stop() } }
-        .onChange(of: fix?.phase) { _, phase in
-            guard phase == .accepted, let dictate, !onDictate else { return }
-            // A beat on Fix's check before Dictate's keys take the stage.
-            Task {
-                try? await Task.sleep(for: .seconds(0.9))
-                guard fix?.phase == .accepted else { return }
-                fix?.stop()
-                withAnimation(.spring(duration: 0.55, bounce: 0.25)) { onDictate = true }
-                dictate.start()
-            }
+        .onAppear { shown = current; step?.start() }
+        .onDisappear {
+            handoff?.cancel()
+            for keys in order where !keys.isMirroring { keys.stop() }
         }
+        .onChange(of: fix?.phase) { moveOn() }
         .onChange(of: dictate?.phase) { _, phase in
             guard phase == .accepted else { return }
             microphone.ask()
             // Dictate just came on: its model warms now, as it would have at launch.
             if dictate?.saves == true { (NSApp.delegate as? AppDelegate)?.warmUpDictation() }
+            moveOn()
         }
+        .onChange(of: microphone.state) { moveOn() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in microphone.recheck() }
+    }
+
+    /// The next recorder takes the stage once the one on it is in, and Dictate's once the microphone is too: a beat on
+    /// the check first.
+    private func moveOn() {
+        guard let step, step.phase == .accepted, step !== dictate || microphone.state == .granted, current + 1 < order.count else { return }
+        let from = current
+        handoff?.cancel()
+        handoff = Task {
+            try? await Task.sleep(for: .seconds(0.9))
+            guard !Task.isCancelled, current == from, step.phase == .accepted else { return }
+            step.stop()
+            withAnimation(.spring(duration: 0.55, bounce: 0.25)) { shown = from + 1 }
+            order[from + 1].start()
+        }
     }
 
     private var title: String {
         if refused { return "Microphone access is off" }
-        // Dictate's shortcut is always named: alone on the step, nothing else says what the keys are for.
-        if step?.phase == .recording { return step === dictate ? "Press the new Dictate shortcut" : "Press the new shortcut" }
-        if step === dictate { return "Press your Dictate shortcut" }
-        return dictate == nil ? "Press your shortcut" : "Press your Fix shortcut"
+        // Dictate's and Actions' shortcuts are always named: alone on the step, nothing else says what the keys are for.
+        let name = step.map { $0 === fix ? nil : $0.action.title } ?? nil
+        if step?.phase == .recording { return name.map { "Press the new \($0) shortcut" } ?? "Press the new shortcut" }
+        if let name { return "Press your \(name) shortcut" }
+        return order.count == 1 ? "Press your shortcut" : "Press your Fix shortcut"
     }
 
     @ViewBuilder private var keys: some View {
@@ -80,22 +102,30 @@ struct ShortcutStepView: View {
         }
     }
 
-    /// Fix's shortcut once it is in, small above Dictate's keys.
-    @ViewBuilder private var done: some View {
-        if onDictate, let fix, let label = fix.shortcut?.label {
-            HStack(spacing: 8) {
-                Text("Fix").fontWeight(.semibold)
-                Text(label).monospaced()
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+    /// The shortcuts already in, small above the keys on stage.
+    private var done: some View {
+        HStack(spacing: 8) {
+            ForEach(order.prefix(current), id: \.action) { keys in
+                if let label = keys.shortcut?.label { chip(keys, label) }
             }
-            .font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 14).frame(height: 30)
-            .glassEffect(.clear, in: .capsule)
-            .shadow(color: .black.opacity(0.3), radius: 2)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Fix shortcut \(fix.spoken), set")
-            .transition(.scale(scale: 0.6).combined(with: .opacity))
         }
+    }
+
+    private func chip(_ keys: ShortcutStep, _ label: String) -> some View {
+        // Fix by its feature's name, as the choice step has it.
+        let name = keys === fix ? "Fix" : keys.action.title
+        return HStack(spacing: 8) {
+            Text(name).fontWeight(.semibold)
+            Text(label).monospaced()
+            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+        }
+        .font(.system(size: 13, weight: .medium))
+        .padding(.horizontal, 14).frame(height: 30)
+        .glassEffect(.clear, in: .capsule)
+        .shadow(color: .black.opacity(0.3), radius: 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) shortcut \(keys.spoken), set")
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
     private var column: some View {
