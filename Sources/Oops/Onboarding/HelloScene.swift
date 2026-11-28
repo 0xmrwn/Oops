@@ -109,7 +109,7 @@ struct HelloScene: View {
         case .mail: HelloMailApp(state: state)
         case .doc: HelloDocApp(state: state)
         case .page: HelloPageApp(state: state)
-        case .team: HelloTeamApp(state: state)
+        case .tracker: HelloTrackerApp(state: state)
         case .note: HelloNoteApp(state: state)
         case .messenger: HelloMessengerApp(state: state)
         }

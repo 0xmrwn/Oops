@@ -2,7 +2,7 @@ import AppKit
 import OopsCore
 import SwiftUI
 
-/// Runs Hello: the drop wakes alone and becomes a chat window, a draft
+/// Runs Hello: the drop wakes alone and becomes a team chat, a draft
 /// is typed and fixed, the camera pulls back to a desktop of waiting drafts, a wave of drops fixes
 /// them, and one large drop remains above Set up. Every correction replays a real pipeline answer.
 @MainActor @Observable final class HelloDirector {
@@ -158,7 +158,7 @@ import SwiftUI
         try await pause(0.75)
     }
 
-    /// The spoken beat, Dictate's own moment before the pull-back: the fixed draft is sent, Léa answers, and the reply
+    /// The spoken beat, Dictate's own moment before the pull-back: the fixed draft is sent, the colleague answers, and the reply
     /// is dictated. The words show past the caret while the voice runs, lighter than the field's text, then are written
     /// at once, as a real dictation's are with live words in the text. No voice is played; the drop follows an acted level.
     private func speak() async throws {

@@ -54,12 +54,12 @@ import SwiftUI
                   to: directory.appendingPathComponent("accessibility-\(name).png"))
         }
         // Design pass: the fixed reply is illustrative here; the step shows the provider's own answer.
-        let fixed = "that ramen place near your work? i can be there around 8, might be a few minutes late, my last meeting tends to run over"
+        let fixed = "can you review my PR before standup? need it merged today so QA can test the retry fix this afternoon, it's blocking the release"
         for (name, set) in [("1-ready", { (step: TryItStep) in step.seed(.ready) }),
-                            ("2-fixed", { (step: TryItStep) in step.seed(.fixed(changes: 4, seconds: 1.4), text: fixed,
-                                                                         flashed: ["your", "around", "minutes", "over"]) }),
+                            ("2-fixed", { (step: TryItStep) in step.seed(.fixed(changes: 5, seconds: 1.4), text: fixed,
+                                                                         flashed: ["review", "before", "today", "afternoon", "it's"]) }),
                             ("3-replayed", { (step: TryItStep) in step.seed(.fixed(changes: 3, seconds: nil), live: false, text: HelloDraft.typed.after,
-                                                                            flashed: ["running", "sorry", "seat"]) }),
+                                                                            flashed: ["review", "before", "today"]) }),
                             ("4-partial", { (step: TryItStep) in step.seed(.ready); step.shortcuts.seed(fixText, phase: .accepted, held: [.control]) }),
                             ("5-hyper-half", { (step: TryItStep) in step.seed(.ready); step.shortcuts.seed(hyper, phase: .accepted, held: [.option, .command]) }),
                             ("6-hyper-pressed", { (step: TryItStep) in step.seed(.ready)
@@ -69,6 +69,7 @@ import SwiftUI
             write(TryItStepView(step: step) {}, dot: 3, eyes: nil, wallpaper: wallpaper, size: size, to: directory.appendingPathComponent("try-\(name).png"))
         }
         writeActions(to: directory, size: size, wallpaper: wallpaper, fixText: fixText)
+        writeDictate(to: directory, size: size, wallpaper: wallpaper)
         for (name, eyes) in [("1-menu-bar", true), ("2-eyes-hidden", false)] {
             let step = HomeStep(saves: false)
             step.previewEyes = eyes
@@ -102,10 +103,27 @@ import SwiftUI
         ]
         for (name, set) in moments {
             let step = ActionsTryStep(preferences: nil, keys: actions)
-            step.earlier = [("still on for dinner tomorrow?", false), ("yes! the ramen place near your work, 8?", true)]
             set(step)
-            write(ActionsTryView(step: step, fix: TryItStep(preferences: nil, shortcuts: fix)) {}, dot: 4, steps: 6, eyes: nil, wallpaper: wallpaper, size: size,
+            write(ActionsTryView(step: step) {}, dot: 4, steps: 6, eyes: nil, wallpaper: wallpaper, size: size,
                   to: directory.appendingPathComponent("try-actions-\(name).png"))
+        }
+    }
+
+    /// Dictate's beat in its note: waiting, listening, and the acted bullet written.
+    private static func writeDictate(to directory: URL, size: CGSize, wallpaper: CGImage) {
+        let keys = ShortcutStep(saves: false, action: .dictate)
+        keys.seed(ShortcutStep.suggestion(.dictate, taken: { _ in false }), phase: .accepted)
+        let line = DictateTryStep.actedLine
+        let moments: [(String, (DictateTryStep) -> Void)] = [
+            ("1-waiting", { $0.seed(.waiting) }), ("2-listening", { $0.seed(.listening, text: String(line.prefix(32))) }),
+            ("3-played", { $0.seed(.done(words: line.split(separator: " ").count, seconds: nil), text: line) }),
+            ("4-done", { $0.seed(.done(words: line.split(separator: " ").count, seconds: 0.4), text: line) }),
+        ]
+        for (name, set) in moments {
+            let step = DictateTryStep(preferences: nil, keys: keys, speech: OnboardingSpeechModel(providers: nil))
+            set(step)
+            write(DictateTryView(step: step, next: {}, change: {}), dot: 4, steps: 6, eyes: nil, wallpaper: wallpaper, size: size,
+                  to: directory.appendingPathComponent("try-dictate-\(name).png"))
         }
     }
 

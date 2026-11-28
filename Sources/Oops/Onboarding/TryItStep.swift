@@ -3,7 +3,7 @@ import Combine
 import OopsCore
 import SwiftUI
 
-/// Onboarding's Try it step: a reply waiting in a chat composer, corrected by the person's own
+/// Onboarding's Try it step: a message waiting in a team chat's composer, corrected by the person's own
 /// shortcut. Live, it is a real text view the whole pipeline captures and replaces, like any app's
 /// (capture, provider, drop, flash, sound), and the result is the provider's own. Without a provider
 /// or Accessibility (or in a `--hello-only` run), it replays Hello's first scene instead, whose
@@ -12,28 +12,16 @@ import SwiftUI
 @MainActor @Observable final class TryItStep {
     enum Phase: Equatable { case ready, working, fixed(changes: Int, seconds: Double?), restored, clear, failed(String) }
 
-    /// A chat thread and the reply waiting in it.
-    struct Conversation {
-        let snippet: String
-        let messages: [(text: String, sent: Bool)]
-        let draft: String
-    }
-
-    /// Dinner plans, with the slips of typing fast: you're for your, a doubled letter, a dropped
-    /// one, a swapped pair.
-    static let live = Conversation(snippet: "where do you want to go?",
-                                   messages: [("still on for dinner tomorrow?", false), ("yes!", true), ("where do you want to go?", false)],
-                                   draft: "that ramen place near you're work? i can be there arround 8, might be a few minuts late, my last meeting tends to run ovre")
-    /// Hello's first scene, and its recorded answer.
-    static let replay = Conversation(snippet: "where are you?? movie…",
-                                     messages: [("grabbing popcorn?", true), ("where are you?? movie starts in 10", false)],
-                                     draft: HelloDraft.typed.before)
+    /// A message to a colleague, with the slips of typing fast: swapped and dropped letters, its for it's.
+    static let liveDraft = "can you reveiw my PR befor standup? need it merged tody so QA can test the retry fix this afternon, its blocking the release"
+    /// Hello's close-up, and its recorded answer.
+    static let replayDraft = HelloDraft.typed.before
 
     private(set) var isLive = false
     private(set) var phase = Phase.ready
     private(set) var recording = false
     /// The replay's text and the words it flashes.
-    private(set) var replayText = TryItStep.replay.draft
+    private(set) var replayText = TryItStep.replayDraft
     private(set) var replayFlash: [NSRange] = []
 
     /// Live drafts report here: the session hands its outcome to the Try surface in front.
@@ -48,12 +36,9 @@ import SwiftUI
 
     init(preferences: Preferences?, shortcuts: ShortcutStep) {
         self.preferences = preferences; self.shortcuts = shortcuts
-        fixture.keptDraft = Self.live.draft
+        fixture.keptDraft = Self.liveDraft
     }
 
-    var conversation: Conversation { isLive ? Self.live : Self.replay }
-    /// The reply as it stands, for the thread once it is sent.
-    var sentText: String { isLive ? fixture.editor?.text ?? Self.live.draft : replayText }
     var isDone: Bool {
         switch phase { case .fixed, .restored, .clear: true; default: false }
     }
@@ -153,10 +138,10 @@ import SwiftUI
     func playReplay() {
         guard !isLive, NSApp.keyWindow?.identifier == ShortcutStep.window else { return }
         switch phase {
-        case .fixed: return swapReplay(to: Self.replay.draft, from: HelloDraft.typed.after, phase: .restored)
+        case .fixed: return swapReplay(to: Self.replayDraft, from: HelloDraft.typed.after, phase: .restored)
         case .restored:
-            let diff = WordDiff(before: Self.replay.draft, after: HelloDraft.typed.after)
-            return swapReplay(to: HelloDraft.typed.after, from: Self.replay.draft, phase: .fixed(changes: diff.changes, seconds: nil))
+            let diff = WordDiff(before: Self.replayDraft, after: HelloDraft.typed.after)
+            return swapReplay(to: HelloDraft.typed.after, from: Self.replayDraft, phase: .fixed(changes: diff.changes, seconds: nil))
         case .ready: break
         default: return
         }
@@ -166,7 +151,7 @@ import SwiftUI
             try? await Task.sleep(for: .seconds(1.1))
             guard let self, !Task.isCancelled else { return }
             let after = HelloDraft.typed.after
-            let diff = WordDiff(before: Self.replay.draft, after: after)
+            let diff = WordDiff(before: Self.replayDraft, after: after)
             withAnimation(.easeOut(duration: 0.25)) { replayText = after; replayFlash = diff.afterRanges }
             withAnimation(.spring(duration: 0.45, bounce: 0.2)) { phase = .fixed(changes: diff.changes, seconds: nil) }
             Sounds.play(.success, after: 0)
@@ -219,7 +204,7 @@ import SwiftUI
     /// Sets a moment directly, for `-SetupSnapshots`: the replay's composer, before or after.
     func seed(_ phase: Phase, live: Bool = true, text: String? = nil, flashed: [String] = []) {
         self.phase = phase; isLive = live
-        replayText = text ?? (live ? Self.live : Self.replay).draft
+        replayText = text ?? (live ? Self.liveDraft : Self.replayDraft)
         replayFlash = flashed.map { (replayText as NSString).range(of: $0) }.filter { $0.location != NSNotFound }
     }
     #endif

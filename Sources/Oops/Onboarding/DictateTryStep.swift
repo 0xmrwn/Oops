@@ -2,8 +2,8 @@ import AppKit
 import OopsCore
 import SwiftUI
 
-/// Try it's spoken beat, after Fix's or alone: Léa asks something, and the person answers by holding their Dictate
-/// shortcut. It is the real dictation, written into a real text view, and the result is its own word count and
+/// Try it's spoken beat, after Fix's or alone: standup notes wait on a new bullet, and the person writes it by holding
+/// their Dictate shortcut. It is the real dictation, written into a real text view, and the result is its own word count and
 /// time. There is no replay: without the microphone or Accessibility the step only says how to dictate. A run that
 /// saves nothing acts one, so the step can be looked at.
 @MainActor @Observable final class DictateTryStep {
@@ -24,19 +24,14 @@ import SwiftUI
     @ObservationIgnored private var started = false
     @ObservationIgnored private var acting: Task<Void, Never>?
     @ObservationIgnored private var quiet: Task<Void, Never>?
-    /// What came before in the thread: Fix's reply, sent.
-    @ObservationIgnored var earlier: [(text: String, sent: Bool)] = []
-    /// Léa's next message, something to answer aloud; it follows the thread Fix's beat was in.
-    @ObservationIgnored var question = "should I book for 8?"
+    /// The acted bullet.
+    static let actedLine = "Release is on track for Thursday, the fix is reviewed this morning."
 
     init(preferences: Preferences?, keys: ShortcutStep, speech: OnboardingSpeechModel) {
         self.preferences = preferences; self.keys = keys; self.speech = speech
         fixture.keptDraft = ""
     }
 
-    var conversation: TryItStep.Conversation {
-        TryItStep.Conversation(snippet: question, messages: earlier.suffix(2) + [(question, false)], draft: "")
-    }
     var isDone: Bool {
         switch phase { case .done, .unavailable: true; default: false }
     }
@@ -105,14 +100,15 @@ import SwiftUI
             guard let self, phase == .waiting, !locked else { return true }
             withAnimation(.spring(duration: 0.4)) { phase = .listening }
             acting = Task { [weak self] in
-                for word in "yes please, a large one".split(separator: " ") {
+                let words = Self.actedLine.split(separator: " ")
+                for word in words {
                     try? await Task.sleep(for: .milliseconds(230))
                     guard let self, !Task.isCancelled else { return }
                     acted += (acted.isEmpty ? "" : " ") + word
                 }
                 try? await Task.sleep(for: .milliseconds(400))
                 guard let self, !Task.isCancelled else { return }
-                withAnimation(.spring(duration: 0.45, bounce: 0.2)) { self.phase = .done(words: 5, seconds: nil) }
+                withAnimation(.spring(duration: 0.45, bounce: 0.2)) { self.phase = .done(words: words.count, seconds: nil) }
             }
             return true
         }

@@ -68,17 +68,13 @@ struct OnboardingView: View {
         return setup.contains(.features) ? features.chosen.contains(feature) : feature == .fix
     }
 
-    /// Fix's try is done: its reply is sent, and Léa's next question waits for a spoken answer.
+    /// Fix's try is done: the note waits for a spoken bullet.
     private func speak() {
-        dictateTry.earlier = tryIt.conversation.messages + [(tryIt.sentText, true)]
-        // The replay's thread is Hello's cinema, the live one dinner plans.
-        if !tryIt.isLive { dictateTry.question = "want me to grab you a drink?" }
         withAnimation(.easeInOut(duration: 0.45)) { speaking = true }
     }
 
-    /// The last beat's reply is sent, and Léa asks for a lift: the reply Oops wrote waits for the wheel.
+    /// The last beat is done: the long reply to the client waits for the wheel.
     private func shorten(after beat: OnboardingFeature) {
-        actionsTry.earlier = beat == .dictate ? dictateTry.thread : tryIt.conversation.messages + [(tryIt.sentText, true)]
         // The beat leaving gives the hotkeys back as it stops: now, not as its view fades out after the wheel's has
         // appeared, or a played wheel beat would never hear its shortcut.
         if beat == .dictate { dictateTry.stop() } else { tryIt.stop() }
@@ -126,9 +122,9 @@ struct OnboardingView: View {
                 AccessibilityStepView(step: accessibility, next: advance).transition(.opacity)
             case .tryIt:
                 if shortening || tries.first == .actions {
-                    ActionsTryView(step: actionsTry, fix: tryIt, next: advance).transition(.opacity)
+                    ActionsTryView(step: actionsTry, next: advance).transition(.opacity)
                 } else if speaking || !asksFor(.fix) {
-                    DictateTryView(step: dictateTry, fix: tryIt, next: { tries.contains(.actions) ? shorten(after: .dictate) : advance() },
+                    DictateTryView(step: dictateTry, next: { tries.contains(.actions) ? shorten(after: .dictate) : advance() },
                                    change: changeDictateShortcut).transition(.opacity)
                 } else {
                     TryItStepView(step: tryIt, next: { tries.contains(.dictate) ? speak() : tries.contains(.actions) ? shorten(after: .fix) : advance() })

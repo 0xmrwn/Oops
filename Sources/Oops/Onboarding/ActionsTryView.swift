@@ -1,12 +1,11 @@
 import OopsCore
 import SwiftUI
 
-/// Try it's wheel beat: the same chat, Léa asking for a lift, the long reply in the composer and the Actions keys
+/// Try it's wheel beat: a reply to a client that runs long, in a mail compose window, and the Actions keys
 /// beneath it; once the wheel is open, the arrow that runs the action. The title then says what really happened, and
 /// one line beneath says where the actions live.
 struct ActionsTryView: View {
     let step: ActionsTryStep
-    let fix: TryItStep
     let next: () -> Void
 
     var body: some View {
@@ -27,7 +26,7 @@ struct ActionsTryView: View {
                 .multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: 620, minHeight: 34)
                 .contentTransition(.numericText())
                 .foregroundStyle(.white)
-            TryItChat(step: fix, actions: step).padding(.top, 24)
+            TryItMail { ActionsTryComposer(step: step) }.padding(.top, 24)
             keys.frame(height: 46).padding(.top, 26)
         }
     }
@@ -92,11 +91,11 @@ struct ActionsTryComposer: View {
 
     var body: some View {
         if step.isLive, DebugFlags.setupSnapshots == nil {
-            TryItEditor(model: step.fixture).frame(height: 78)
+            TryItEditor(model: step.fixture, label: "Email").frame(height: 100)
         } else {
             Text(text).font(.system(size: 14)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 13).padding(.vertical, 8)
-                .accessibilityLabel("Reply to Léa")
+                .accessibilityLabel("Email")
         }
     }
 

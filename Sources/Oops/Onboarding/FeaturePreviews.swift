@@ -83,7 +83,9 @@ struct FixPreview: View {
     let previews: FeaturePreviews
 
     var body: some View {
+        // Hello's line whole, a little smaller where the row is narrow.
         HelloDraftText(state: previews.draft, size: 15, color: .white, chip: .white, highlight: .white.opacity(0.3)).fontWeight(.medium).lineLimit(1)
+            .minimumScaleFactor(0.8)
             .shadow(color: .black.opacity(0.35), radius: 3)
     }
 }
@@ -98,7 +100,7 @@ struct DictatePreview: View {
                 VoicePreview(model: previews.voice, dark: true, scale: 0.9)
                     .transition(.scale(scale: 0.7, anchor: .leading).combined(with: .opacity))
             } else {
-                Text(verbatim: previews.heard).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                Text(verbatim: previews.heard).font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
                     .shadow(color: .black.opacity(0.35), radius: 3)
                     .transition(.opacity)
             }

@@ -35,8 +35,7 @@ struct HelloDocApp: View {
                             .font(.system(size: u(10))).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("A").font(.system(size: u(9.5), weight: .semibold)).foregroundStyle(.white).frame(width: u(22), height: u(22))
-                        .background(Circle().fill(Color(red: 0.89, green: 0.45, blue: 0)))
+                    Circle().fill(Color(red: 0.89, green: 0.45, blue: 0)).frame(width: u(22), height: u(22))
                     HStack(spacing: u(5)) { Image(systemName: "lock.fill").font(.system(size: u(9))); Text("Compartir") }
                         .font(.system(size: u(11.5), weight: .semibold)).foregroundStyle(Color(red: 0, green: 0.11, blue: 0.21))
                         .padding(.horizontal, u(12)).padding(.vertical, u(5)).background(Capsule().fill(Color(red: 0.76, green: 0.91, blue: 1)))
@@ -77,9 +76,8 @@ struct HelloPageApp: View {
                 VStack(alignment: .leading, spacing: u(1)) {
                     TrafficLights().padding(.init(top: u(12), leading: u(6), bottom: u(9), trailing: u(0)))
                     HStack(spacing: u(6)) {
-                        Text("A").font(.system(size: u(9), weight: .semibold)).foregroundStyle(.white).frame(width: u(17), height: u(17))
-                            .background(RoundedRectangle(cornerRadius: u(4)).fill(ink))
-                        Text("Atelier").font(.system(size: u(10.5), weight: .semibold))
+                        RoundedRectangle(cornerRadius: u(4)).fill(ink).frame(width: u(17), height: u(17))
+                        helloNameBar(44, ink.opacity(0.3))
                     }
                     .padding(.init(top: u(3), leading: u(4), bottom: u(6), trailing: u(0)))
                     item("magnifyingglass", "搜索"); item("tray", "收件箱")
@@ -117,5 +115,62 @@ struct HelloPageApp: View {
         Text("\(emoji) \(title)").font(.system(size: u(10.5), weight: selected ? .medium : .regular)).foregroundStyle(selected ? ink : .secondary)
             .padding(.horizontal, u(5)).padding(.vertical, u(3)).frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: u(5)).fill(selected ? Color(red: 0.92, green: 0.92, blue: 0.92) : .clear))
+    }
+}
+
+// MARK: An issue in a tracker: icon sidebar, status chips, activity, a comment box
+
+struct HelloTrackerApp: View {
+    let state: HelloWindowState
+    private let violet = Color(red: 0.37, green: 0.36, blue: 0.86)
+    var body: some View {
+        HelloAppWindow {
+            HStack(spacing: u(0)) {
+                VStack(alignment: .leading, spacing: u(9)) {
+                    TrafficLights().padding(.init(top: u(12), leading: u(0), bottom: u(4), trailing: u(0)))
+                    ForEach(["tray", "person.crop.circle", "square.stack.3d.up"], id: \.self) { symbol in
+                        HStack(spacing: u(6)) { helloSymbol(symbol, u(9.5)); helloNameBar(40) }
+                    }
+                    HStack(spacing: u(6)) { RoundedRectangle(cornerRadius: u(2)).fill(violet).frame(width: u(9), height: u(9)); helloNameBar(46, violet.opacity(0.35)) }
+                        .padding(u(4)).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: u(5)).fill(.black.opacity(0.06)))
+                        .padding(.horizontal, u(-4))
+                    Spacer()
+                }
+                .padding(.horizontal, u(10)).frame(width: u(92)).background(Color(red: 0.96, green: 0.96, blue: 0.97))
+                Divider()
+                VStack(alignment: .leading, spacing: u(9)) {
+                    HStack(spacing: u(5)) { helloSymbol("chevron.right", u(8)); Text("UP-142").monospacedDigit() }
+                        .font(.system(size: u(10))).foregroundStyle(.secondary)
+                    Text("Uploads don't retry on a slow network").font(.system(size: u(15), weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: u(6)) {
+                        chip { Circle().strokeBorder(Color(red: 0.92, green: 0.7, blue: 0.1), lineWidth: u(1.6)).frame(width: u(9), height: u(9)); Text("In review") }
+                        chip { helloSymbol("chart.bar.fill", u(8.5)); Text("High") }
+                        chip { helloSymbol("ant", u(8.5)); Text("Bug") }
+                    }
+                    HStack(spacing: u(6)) {
+                        Circle().fill(Color(red: 0.42, green: 0.66, blue: 0.85)).frame(width: u(14), height: u(14))
+                        helloNameBar(36)
+                        Text("linked a pull request").font(.system(size: u(10.5))).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, u(4))
+                    Spacer(minLength: u(0))
+                    VStack(alignment: .trailing, spacing: u(6)) {
+                        HelloDraftText(state: state, size: u(12.5)).helloDrop(state)
+                        Text("Comment").font(.system(size: u(10.5), weight: .semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, u(9)).padding(.vertical, u(4)).background(RoundedRectangle(cornerRadius: u(5)).fill(violet))
+                    }
+                    .padding(u(9))
+                    .background(RoundedRectangle(cornerRadius: u(8)).fill(.white).shadow(color: .black.opacity(0.08), radius: u(2), y: u(1)))
+                    .overlay(RoundedRectangle(cornerRadius: u(8)).strokeBorder(.black.opacity(0.12), lineWidth: u(0.5)))
+                }
+                .padding(.init(top: u(14), leading: u(14), bottom: u(12), trailing: u(12)))
+                .background(Color(red: 0.99, green: 0.99, blue: 1))
+            }
+        }
+    }
+    private func chip(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: u(4), content: content).font(.system(size: u(10))).padding(.horizontal, u(6)).padding(.vertical, u(3))
+            .overlay(Capsule().strokeBorder(.black.opacity(0.14), lineWidth: u(0.5)))
     }
 }

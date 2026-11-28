@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Hello's desktop: seven kinds of apps, each recognisable by its colours and layout alone. No names,
-// no logos. Always light, like most people's apps, whatever the system appearance.
+// Hello's desktop: seven kinds of apps, each recognisable by its colours and layout alone. No app or
+// people's names, no logos. Always light, like most people's apps, whatever the system appearance.
 
 /// Hello's desktop is laid out at the camera's closest zoom, in the window's own points, and only ever
 /// scaled down: the close-up is drawn 1:1. Scaled up, SwiftUI would magnify layers it already
@@ -61,82 +61,69 @@ func helloSymbol(_ name: String, _ size: CGFloat, _ color: Color = .secondary) -
     Image(systemName: name).font(.system(size: size, weight: .medium)).foregroundStyle(color)
 }
 
-// MARK: Chat, typed live
+// MARK: Team chat, typed live: a direct message, aubergine sidebar, flat messages
+
+/// No names anywhere: grey bars stand where names would be, and the messages carry the story.
+func helloNameBar(_ width: CGFloat, _ color: Color = .black.opacity(0.16), height: CGFloat = 7) -> some View {
+    Capsule().fill(color).frame(width: u(width), height: u(height))
+}
 
 struct HelloChatApp: View {
     let state: HelloWindowState
-    private let blue = Color(red: 0.04, green: 0.52, blue: 1)
+    static let aubergine = Color(red: 0.25, green: 0.05, blue: 0.25)
     var body: some View {
         HelloAppWindow {
             HStack(spacing: u(0)) {
-                VStack(alignment: .leading, spacing: u(2)) {
-                    TrafficLights().padding(.init(top: u(12), leading: u(7), bottom: u(9), trailing: u(0)))
-                    HStack(spacing: u(5)) { helloSymbol("magnifyingglass", u(10)); Text("Search").font(.system(size: u(10.5))).foregroundStyle(.secondary) }
-                        .padding(.horizontal, u(7)).padding(.vertical, u(4)).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: u(7)).fill(.black.opacity(0.07))).padding(.bottom, u(4))
-                    conversation("L", "Léa", "where are you?? movie…", selected: true)
-                    conversation("M", "Mom", "call me when you can")
-                    conversation("T", "Tom", "haha yes")
-                    conversation("5", "Climbing crew", "sunday 9am?")
+                VStack(alignment: .leading, spacing: u(7)) {
+                    TrafficLights().padding(.init(top: u(12), leading: u(0), bottom: u(4), trailing: u(0)))
+                    helloNameBar(52, .white.opacity(0.85), height: 8).padding(.bottom, u(4))
+                    helloNameBar(36, .white.opacity(0.3), height: 5)
+                    helloNameBar(58, .white.opacity(0.5)); helloNameBar(46, .white.opacity(0.5))
+                    helloNameBar(44, .white.opacity(0.3), height: 5).padding(.top, u(4))
+                    HStack(spacing: u(5)) { avatar(warm: false, size: 12); helloNameBar(40, .white.opacity(0.9)) }
+                        .padding(u(4)).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: u(5)).fill(Color(red: 0.07, green: 0.39, blue: 0.64)))
+                    HStack(spacing: u(5)) { avatar(warm: false, size: 12).opacity(0.6); helloNameBar(50, .white.opacity(0.5)) }.padding(.horizontal, u(4))
                     Spacer()
                 }
-                .padding(.horizontal, u(6)).frame(width: u(142)).background(Color(white: 0.96))
-                Divider()
-                VStack(spacing: u(0)) {
-                    VStack(spacing: u(2)) { avatar("L", warm: true); Text("Léa").font(.system(size: u(10.5))) }.padding(.vertical, u(7))
+                .padding(.horizontal, u(9)).frame(width: u(104)).background(Self.aubergine)
+                VStack(alignment: .leading, spacing: u(0)) {
+                    HStack(spacing: u(7)) { avatar(warm: false, size: 18); helloNameBar(60, .black.opacity(0.22), height: 8) }
+                        .padding(.init(top: u(10), leading: u(12), bottom: u(9), trailing: u(12)))
                     Divider()
-                    VStack(spacing: u(4)) {
-                        Text("Today 10:21").font(.system(size: u(9.5))).foregroundStyle(.secondary)
-                        bubble("grabbing popcorn?", out: true).frame(maxWidth: .infinity, alignment: .trailing)
-                        Text("Read 10:22").font(.system(size: u(9.5))).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
-                        bubble("where are you?? movie starts in 10", out: false).frame(maxWidth: .infinity, alignment: .leading)
-                        if state.sent {
-                            bubble(state.draft.after, out: true).frame(maxWidth: .infinity, alignment: .trailing)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
-                        if state.answered {
-                            bubble(HelloDraft.question, out: false).frame(maxWidth: .infinity, alignment: .leading)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
+                    VStack(alignment: .leading, spacing: u(8)) {
+                        message(HelloDraft.opener, me: false)
+                        if state.sent { message(state.draft.after, me: true).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                        if state.answered { message(HelloDraft.question, me: false).transition(.move(edge: .bottom).combined(with: .opacity)) }
                     }
                     .padding(.horizontal, u(12)).padding(.vertical, u(8))
                     // The thread sits on the composer and scrolls up under the header as it grows.
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxHeight: .infinity, alignment: .bottom).clipped()
-                    HStack(alignment: .bottom, spacing: u(7)) {
-                        helloSymbol("plus", u(11)).frame(width: u(26), height: u(26)).background(Circle().fill(.black.opacity(0.08)))
-                        HelloDraftText(state: state, size: u(13))
-                            .padding(.horizontal, u(12)).padding(.vertical, u(6)).frame(minHeight: u(32))
-                            .background(RoundedRectangle(cornerRadius: u(16)).strokeBorder(.black.opacity(0.2)))
-                            .helloDrop(state)
-                    }
-                    .padding(.init(top: u(4), leading: u(10), bottom: u(12), trailing: u(10)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).clipped()
+                    HelloDraftText(state: state, size: u(13))
+                        .padding(.horizontal, u(10)).padding(.vertical, u(7)).frame(minHeight: u(32))
+                        .helloDrop(state)
+                        .overlay(RoundedRectangle(cornerRadius: u(8)).strokeBorder(Color(white: 0.73)))
+                        .padding(.init(top: u(2), leading: u(10), bottom: u(12), trailing: u(10)))
                 }
             }
         }
     }
-    private func avatar(_ letter: String, warm: Bool = false) -> some View {
-        Text(letter).font(.system(size: u(10), weight: .semibold)).foregroundStyle(.white).frame(width: u(26), height: u(26))
-            .background(Circle().fill(LinearGradient(colors: warm ? [Color(red: 0.96, green: 0.64, blue: 0.42), Color(red: 0.88, green: 0.44, blue: 0.29)]
-                                                     : [Color(white: 0.72), Color(white: 0.55)], startPoint: .top, endPoint: .bottom)))
+    private func avatar(warm: Bool, size: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: u(size * 0.22)).fill(LinearGradient(colors: warm ? [Color(red: 0.96, green: 0.64, blue: 0.42), Color(red: 0.88, green: 0.44, blue: 0.29)]
+                                                                           : [Color(red: 0.42, green: 0.66, blue: 0.85), Color(red: 0.25, green: 0.5, blue: 0.71)],
+                                                                    startPoint: .top, endPoint: .bottom))
+            .frame(width: u(size), height: u(size))
     }
-    private func conversation(_ letter: String, _ name: String, _ snippet: String, selected: Bool = false) -> some View {
-        HStack(spacing: u(7)) {
-            avatar(letter, warm: selected)
-            VStack(alignment: .leading, spacing: u(1)) {
-                Text(name).font(.system(size: u(11), weight: .semibold))
-                Text(snippet).font(.system(size: u(10.5))).foregroundStyle(selected ? .white.opacity(0.8) : .secondary).lineLimit(1)
+    private func message(_ text: String, me: Bool) -> some View {
+        HStack(alignment: .top, spacing: u(8)) {
+            avatar(warm: me, size: 24)
+            VStack(alignment: .leading, spacing: u(4)) {
+                HStack(spacing: u(5)) { helloNameBar(me ? 34 : 48, .black.opacity(0.24)); Text(me ? "10:23" : "10:22").font(.system(size: u(9.5))).foregroundStyle(.secondary) }
+                    .padding(.top, u(2))
+                Text(text).font(.system(size: u(12.5))).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .foregroundStyle(selected ? .white : .primary)
-        .padding(u(6)).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: u(8)).fill(selected ? blue : .clear))
-    }
-    private func bubble(_ text: String, out: Bool) -> some View {
-        Text(text).font(.system(size: u(13))).foregroundStyle(out ? .white : .primary)
-            .padding(.horizontal, u(11)).padding(.vertical, u(6))
-            .background(RoundedRectangle(cornerRadius: u(16), style: .continuous).fill(out ? blue : Color(white: 0.91)))
-            .frame(maxWidth: u(230), alignment: out ? .trailing : .leading)
     }
 }
 
@@ -156,15 +143,14 @@ struct HelloMailApp: View {
                 row {
                     Text("À").foregroundStyle(.secondary)
                     HStack(spacing: u(5)) {
-                        Text("C").font(.system(size: u(8.5), weight: .semibold)).foregroundStyle(.white).frame(width: u(17), height: u(17))
-                            .background(Circle().fill(Color(red: 0.49, green: 0.67, blue: 0.97)))
-                        Text("Camille Martin")
+                        Circle().fill(Color(red: 0.49, green: 0.67, blue: 0.97)).frame(width: u(17), height: u(17))
+                        helloNameBar(64)
                     }
                     .padding(.init(top: u(1), leading: u(2), bottom: u(1), trailing: u(8))).overlay(Capsule().strokeBorder(.black.opacity(0.2), lineWidth: u(0.5)))
                     Spacer()
                     Text("Cc Cci").foregroundStyle(.secondary)
                 }
-                row { Text("Devis, projet Atelier") }
+                row { Text("Devis, refonte du site") }
                 HelloDraftText(state: state, size: u(13)).padding(.horizontal, u(12)).padding(.top, u(9)).helloDrop(state)
                 Spacer()
                 HStack(spacing: u(11)) {
