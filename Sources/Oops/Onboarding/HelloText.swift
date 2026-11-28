@@ -9,7 +9,7 @@ import SwiftUI
     /// The corrected words' highlight, 0…1, as on the Try page.
     var flash = 0.0
     var caret = false
-    /// The spoken beat, in the chat: the fixed draft is sent, Léa has answered, and the dictated reply is in.
+    /// The spoken beat, in the chat: the fixed draft is sent, the colleague has answered, and the dictated reply is in.
     var sent = false
     var answered = false
     var spoken: String?

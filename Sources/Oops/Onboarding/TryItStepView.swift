@@ -1,7 +1,7 @@
 import OopsCore
 import SwiftUI
 
-/// The Try it step over Hello's wallpaper: Hello's chat app again, now with the person's own reply
+/// The Try it step over Hello's wallpaper: Hello's team chat again, now with the person's own message
 /// waiting in its composer, and their shortcut's keys beneath it. Pressing them corrects the reply in
 /// place; the title then says what really happened, and one line beneath says how to undo it.
 struct TryItStepView: View {
@@ -26,7 +26,7 @@ struct TryItStepView: View {
                 .multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: 620, minHeight: 34)
                 .contentTransition(.numericText())
                 .foregroundStyle(.white)
-            TryItChat(step: step).padding(.top, 24)
+            TryItTeamChat(messages: [(HelloDraft.opener, false)]) { TryItFixComposer(step: step) }.padding(.top, 24)
             keys.padding(.top, 26)
         }
         .animation(.spring(duration: 0.45, bounce: 0.2), value: step.phase)
@@ -141,71 +141,18 @@ struct TryItKeys: View {
     }
 }
 
-/// Hello's chat app (the first scene's close-up): Léa's thread, and the reply waiting in its composer.
-struct TryItChat: View {
+/// Fix's composer: live, the real text view the pipeline corrects; replaying (and offscreen), the reply as text, its
+/// fixed words flashed as the drop flashes them in other apps.
+struct TryItFixComposer: View {
     let step: TryItStep
-    /// The spoken beat, once Fix's is done: its thread, and its composer in place of the reply's.
-    var dictate: DictateTryStep?
-    /// The wheel's beat, likewise.
-    var actions: ActionsTryStep?
-    private let blue = Color(red: 0.04, green: 0.52, blue: 1)
 
     var body: some View {
-        let conversation = actions?.conversation ?? dictate?.conversation ?? step.conversation
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
-                TrafficLights().padding(.init(top: 13, leading: 8, bottom: 10, trailing: 0))
-                thread("L", "Léa", conversation.snippet, selected: true)
-                thread("S", "Sami", "sent you the slides")
-                thread("M", "Mom", "call me when you can")
-                Spacer()
-            }
-            .padding(.horizontal, 7).frame(width: 168).background(Color(white: 0.96))
-            Divider()
-            VStack(spacing: 0) {
-                VStack(spacing: 2) { avatar("L", warm: true); Text(verbatim: "Léa").font(.system(size: 11.5)) }.padding(.vertical, 8)
-                Divider()
-                VStack(spacing: 5) {
-                    Spacer()
-                    Text(verbatim: "Today 18:02").font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    ForEach(Array(conversation.messages.enumerated()), id: \.offset) { _, message in
-                        bubble(message.text, sent: message.sent).frame(maxWidth: .infinity, alignment: message.sent ? .trailing : .leading)
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                HStack(alignment: .bottom, spacing: 8) {
-                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28).background(Circle().fill(.black.opacity(0.08)))
-                    composer
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 17).strokeBorder(.black.opacity(0.2)))
-                }
-                .padding(.init(top: 4, leading: 12, bottom: 14, trailing: 12))
-            }
-        }
-        .frame(width: 620, height: 330)
-        .background(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.18), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.35), radius: 26, y: 18)
-        .environment(\.colorScheme, .light)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Chat with Léa")
-    }
-
-    /// Live, the real text view the pipeline corrects; replaying (and offscreen), the reply as text,
-    /// its fixed words flashed as the drop flashes them in other apps.
-    @ViewBuilder private var composer: some View {
-        if let actions {
-            ActionsTryComposer(step: actions)
-        } else if let dictate {
-            DictateTryComposer(step: dictate)
-        } else if step.isLive, DebugFlags.setupSnapshots == nil {
-            TryItEditor(model: step.fixture).frame(height: 78)
+        if step.isLive, DebugFlags.setupSnapshots == nil {
+            TryItEditor(model: step.fixture, label: "Message").frame(height: 78)
         } else {
             Text(flashed).font(.system(size: 14)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 13).padding(.vertical, 8)
-                .accessibilityLabel("Reply to Léa")
+                .accessibilityLabel("Message")
         }
     }
 
@@ -222,37 +169,13 @@ struct TryItChat: View {
         result += AttributedString(text.substring(from: cursor))
         return result
     }
-
-    private func avatar(_ letter: String, warm: Bool = false) -> some View {
-        Text(verbatim: letter).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white).frame(width: 28, height: 28)
-            .background(Circle().fill(LinearGradient(colors: warm ? [Color(red: 0.42, green: 0.72, blue: 0.96), Color(red: 0.2, green: 0.47, blue: 0.88)]
-                                                     : [Color(white: 0.72), Color(white: 0.55)], startPoint: .top, endPoint: .bottom)))
-    }
-
-    private func thread(_ letter: String, _ name: String, _ snippet: String, selected: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            avatar(letter, warm: selected)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: name).font(.system(size: 12, weight: .semibold))
-                Text(verbatim: snippet).font(.system(size: 11)).foregroundStyle(selected ? .white.opacity(0.8) : .secondary).lineLimit(1)
-            }
-        }
-        .foregroundStyle(selected ? .white : .primary)
-        .padding(7).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? blue : .clear))
-    }
-
-    private func bubble(_ text: String, sent: Bool) -> some View {
-        Text(verbatim: text).font(.system(size: 14)).foregroundStyle(sent ? .white : .primary)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 17).fill(sent ? blue : Color(white: 0.91)))
-    }
 }
 
-/// Settings' Try editor (a real NSTextView), dressed as a chat composer: the pipeline captures and
+/// Settings' Try editor (a real NSTextView), dressed as the window's composer: the pipeline captures and
 /// replaces it through Accessibility exactly as it does another app's, and flashes the fixed words.
 struct TryItEditor: NSViewRepresentable {
     let model: TestEditorModel
+    let label: String
 
     func makeCoordinator() -> DraftEditor.Coordinator { DraftEditor.Coordinator(model: model) }
 
@@ -264,7 +187,7 @@ struct TryItEditor: NSViewRepresentable {
         view.textView.font = font
         view.textView.typingAttributes[.font] = font
         view.textView.textStorage?.addAttribute(.font, value: font, range: NSRange(location: 0, length: (view.text as NSString).length))
-        view.textView.setAccessibilityLabel("Reply to Léa")
+        view.textView.setAccessibilityLabel(label)
         view.textView.delegate = context.coordinator
         model.editor = view
         return view

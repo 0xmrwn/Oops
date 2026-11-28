@@ -22,6 +22,10 @@ import SwiftUI
                 director.windowShown = true; director.typed.typed = nil
                 fix(director.typed)
             }),
+            ("3b-spoken", { director in
+                director.windowShown = true; director.typed.typed = nil; director.typed.corrected = true
+                director.typed.sent = true; director.typed.answered = true; director.typed.spoken = HelloDraft.spoken
+            }),
             ("4-wave", { director in
                 director.windowShown = true; director.zoomed = false; director.stage = .desktop
                 director.typed.typed = nil; director.typed.corrected = true

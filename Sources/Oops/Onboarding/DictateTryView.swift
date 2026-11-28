@@ -1,11 +1,10 @@
 import OopsCore
 import SwiftUI
 
-/// Try it's spoken beat: the same chat, a question from Léa, and Dictate's keys beneath it. While the speech model
+/// Try it's spoken beat: standup notes with the caret on a new bullet, and Dictate's keys beneath it. While the speech model
 /// is still downloading, its progress sits where the keys would be and the step unlocks when it lands.
 struct DictateTryView: View {
     let step: DictateTryStep
-    let fix: TryItStep
     let next: () -> Void
     /// Back to the Shortcut step, recording Dictate's keys again.
     let change: () -> Void
@@ -30,7 +29,7 @@ struct DictateTryView: View {
                 .multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: 620, minHeight: 34)
                 .contentTransition(.numericText())
                 .foregroundStyle(.white)
-            TryItChat(step: fix, dictate: step).padding(.top, 24)
+            TryItNotes { DictateTryComposer(step: step) }.padding(.top, 24)
             // Under the keys without moving them; the step's own error style.
             keys.frame(height: 46).padding(.top, 26)
                 .overlay(alignment: .bottom) {
@@ -84,12 +83,12 @@ struct DictateTryComposer: View {
 
     var body: some View {
         if step.isLive, DebugFlags.setupSnapshots == nil {
-            TryItEditor(model: step.fixture).frame(height: 78)
+            TryItEditor(model: step.fixture, label: "Note").frame(height: 60)
         } else {
             Text(verbatim: step.acted.isEmpty ? " " : step.acted).font(.system(size: 14)).foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 13).padding(.vertical, 8)
-                .accessibilityLabel("Reply to Léa")
+                .accessibilityLabel("Note")
         }
     }
 }

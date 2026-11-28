@@ -5,10 +5,11 @@ import SwiftUI
 /// draft gives way to what that starter wrote, lit as a result is. Shorten, Translate and Tone in turn, on one draft;
 /// the answers are written by hand.
 @MainActor @Observable final class ActionsPreviewModel {
-    static let draft = "I should be there at around eight tonight"
+    static let draft = "We still expect to deliver on Thursday as planned"
     /// Each starter's place on the wheel, and what it wrote.
     static let samples: [(place: ActionPlace, result: String)] = [
-        (.down, "There around 8"), (.right, "Je serai là vers 20 h ce soir"), (.left, "I expect to arrive around eight tonight"),
+        (.down, "Still on track for Thursday"), (.right, "Nous prévoyons toujours de livrer jeudi"),
+        (.left, "We remain on schedule to deliver on Thursday"),
     ]
     private(set) var open = false
     private(set) var lit: ActionPlace?

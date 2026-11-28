@@ -2,19 +2,19 @@ import AppKit
 import OopsCore
 import SwiftUI
 
-/// Try it's wheel beat, after the others or alone: in the same chat Léa asks for a lift, and the reply Oops wrote runs
-/// long. Live, the Actions shortcut opens the real wheel at the caret of a real text view, and its arrow runs the real
-/// action through the Actions session on the person's provider; the step follows both from their own reports
-/// (`WheelController.watch`, `ActionDropOwner.watch`) and says what really happened. Without a provider, Accessibility
+/// Try it's wheel beat, after the others or alone: a reply to a client, in a mail compose window, runs long. Live, the
+/// Actions shortcut opens the real wheel at the caret of a real text view, and its arrow runs the real action through
+/// the Actions session on the person's provider; the step follows both from their own reports (`WheelController.watch`,
+/// `ActionDropOwner.watch`) and says what really happened. Without a provider, Accessibility
 /// or the shortcut, or in a run that saves nothing, it plays the beat instead: it hears the keys itself, shortens the
 /// reply with an answer of its own and claims no time.
 @MainActor @Observable final class ActionsTryStep {
     enum Phase: Equatable { case ready, open, working(String), done(String, seconds: Double?), restored, failed(String) }
 
-    static let question = "Can you pick me up after work?"
-    static let reply = "Sure, I can come and get you, I should be out of the office by half past six if the meeting doesn't run over, so I'd say around seven at yours"
+    static let reply = "Hi, thanks for your patience. We found an issue late yesterday that affects how the app retries failed uploads, and we "
+        + "already have a fix that is being reviewed this morning, so unless something unexpected comes up we still expect to deliver on Thursday as planned."
     /// The played beat's answer.
-    static let shortened = "Sure, I'll pick you up around seven."
+    static let shortened = "Hi, we found an upload issue yesterday and the fix is in review. Delivery is still on track for Thursday."
     /// The arrows' key codes, for the cardinal places.
     static let arrows: [ActionPlace: UInt32] = [.up: 126, .right: 124, .down: 125, .left: 123]
 
@@ -36,17 +36,12 @@ import SwiftUI
     @ObservationIgnored private var playing: Task<Void, Never>?
     @ObservationIgnored private var deciding: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    /// What came before in the thread: the last beat's reply, sent.
-    @ObservationIgnored var earlier: [(text: String, sent: Bool)] = []
 
     init(preferences: Preferences?, keys: ShortcutStep) {
         self.preferences = preferences; self.keys = keys
         fixture.keptDraft = Self.reply
     }
 
-    var conversation: TryItStep.Conversation {
-        TryItStep.Conversation(snippet: Self.question, messages: earlier.suffix(2) + [(Self.question, false)], draft: Self.reply)
-    }
     var isDone: Bool {
         switch phase { case .done, .restored: true; default: false }
     }
@@ -228,12 +223,4 @@ import SwiftUI
         wheel.pose(open: open, lit: nil)
     }
     #endif
-}
-
-extension DictateTryStep {
-    /// The spoken beat's thread, with the answer sent when there is one.
-    var thread: [(text: String, sent: Bool)] {
-        let said = isLive ? fixture.editor?.text ?? "" : acted
-        return conversation.messages + (said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [(said, true)])
-    }
 }
