@@ -211,6 +211,7 @@ import OSLog
             loudness.stop()
             await recorder?.cancel(closingSource: true)
             Self.log.notice("cancelled")
+            count(.cancelled)
             conclude(.done)
         case .inputLost:
             Self.log.notice("input lost recording=\(self.activation.isRecording, privacy: .public)")

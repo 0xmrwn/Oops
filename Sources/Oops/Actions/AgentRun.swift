@@ -30,6 +30,9 @@ import OopsCore
     /// From the press until the draft is read: the drop is held, and the run can be cancelled, before it has a phase.
     private var starting = false
     private(set) var elapsed = Duration.zero
+    /// The run's stats row as it began, and the words of its answer (`AgentRun+Result`).
+    var row: Stats.ActionRun?
+    var answerWords = 0
     /// How the run is getting on, from its start: what its drop and the menu say while it works.
     var progress: AgentProgress?
     /// The action whose recent times the run's own joins once it answers: none for typed instructions.
@@ -125,11 +128,15 @@ import OopsCore
         self.inTry = inTry
         held = nil; copyable = nil; kept = nil; failure = nil; snapshot = nil; finishing = nil; announced = false; unfolded = false; readyResult = nil
         progress = nil; drop.startedAt = nil; drop.name = name
+        elapsed = .zero; answerWords = 0
+        row = session.row(invocation, model: session.providers.agentModel(run)?.name ?? run.model, agent: true)
         session.forgetFix()
         let task = Task { [weak self] () -> ActionOutcome in
             guard let self else { return .cancelled }
             defer { self.task = nil }
-            return await self.perform(invocation, run, inTry: inTry)
+            let outcome = await self.perform(invocation, run, inTry: inTry)
+            if let row = self.tallied { session.count(row, outcome, inTry: inTry) }
+            return outcome
         }
         self.task = task
         report()
@@ -174,6 +181,7 @@ import OopsCore
             try Task.checkCancellation()
             guard let raw else { throw ActionFailure.agent(ClaudeAgentError.stopped) }
             do { held = try ActionPrompt.decode(raw, draft: source) } catch { throw ActionFailure.agent(error) }
+            answerWords = Words.count(in: held ?? "")
             elapsed = started.duration(to: .now)
             watch.stop()
             // Checked now rather than taken from the last sample: the person may have just left, or just come back.

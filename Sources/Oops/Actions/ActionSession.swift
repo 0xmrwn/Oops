@@ -27,6 +27,8 @@ import OopsCore
     var committed: String?
     /// Repeats a Try run: focuses Try's draft first.
     var retryInTry: (ActionInvocation) -> Void = { _ in }
+    /// Each run's ending and each restore, for the stats (`ActionSession+Stats`).
+    var counted: (Stats.ActionRun) -> Void = { _ in }
 
     var task: Task<ActionOutcome, Never>?
     var generation = UUID()
@@ -40,7 +42,8 @@ import OopsCore
     var lastInTry = false
     private var failure: ActionFailure?
     /// What the last run wrote, while it can be restored.
-    struct Written { var snapshot: EditorSnapshot; let applied: String }
+    /// `run`: its stats row, which a restore counts against.
+    struct Written { var snapshot: EditorSnapshot; let applied: String; var run: Stats.ActionRun? }
     var written: Written?
     var editing = ActionEditing()
     /// The one agent run, and whether its answer is being written through this session's swap.
@@ -133,16 +136,17 @@ import OopsCore
     }
 
     private func runModel(_ invocation: ActionInvocation, _ model: ActionModelRun, _ id: UUID, _ draft: PreparedDraft?) async -> ActionOutcome {
-        var woken: EditorSnapshot?
-        let outcome = await perform(invocation, model, id, draft, woken: &woken)
+        var woken: EditorSnapshot?, row = self.row(invocation, model: modelName(model), agent: false)
+        let outcome = await perform(invocation, model, id, draft, woken: &woken, row: &row)
         // Capture may have woken a Chromium editor to read it: its switch goes back before the run lets go of the
         // session, so a run begun after this one never has it switched off under it.
         if let woken { await editing.disableAccessibility(woken) }
+        count(row, outcome, inTry: lastInTry)
         return outcome
     }
 
     private func perform(_ invocation: ActionInvocation, _ model: ActionModelRun, _ id: UUID, _ draft: PreparedDraft?,
-                         woken: inout EditorSnapshot?) async -> ActionOutcome {
+                         woken: inout EditorSnapshot?, row: inout Stats.ActionRun) async -> ActionOutcome {
         var shown: CapsulePlacement.Geometry?
         do {
             // Before anything is read, by capture or by copy: a Try run takes the Try draft or nothing.
@@ -157,6 +161,7 @@ import OopsCore
             if lastInTry, snapshot.pid != getpid() { throw ActionFailure(.capture, "Click into the draft, then press Run.") }
             try checkCurrent(id)
             let name = Self.name(invocation), source = snapshot.transaction.source
+            row.wordsIn = Words.count(in: source); row.app = snapshot.appName
             drop.show(.working(name), geometry: snapshot.geometry, element: snapshot.element)
             let started = ContinuousClock.now
             let answer: String
@@ -164,13 +169,14 @@ import OopsCore
             catch let error where !(error is CancellationError) { throw ActionFailure.model(error) }
             let elapsed = started.duration(to: .now)
             let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+            row.seconds = seconds; row.wordsOut = Words.count(in: answer)
             try checkCurrent(id)
             pending = answer
             let applied = try await editing.write(answer, snapshot, id)
             pending = nil
             committed = snapshot.transaction.replacement(answer)
             let restorable = snapshot.strategy != .copy
-            if restorable { remember(.init(snapshot: applied, applied: snapshot.transaction.replacement(answer))) }
+            if restorable { remember(.init(snapshot: applied, applied: snapshot.transaction.replacement(answer), run: lastInTry ? nil : row)) }
             let geometry = await editing.geometry(applied.element) ?? snapshot.geometry
             // A cancel during the lookup ended this run: its drop is no longer this run's to change.
             guard generation == id else { return .written }

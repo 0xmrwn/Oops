@@ -210,8 +210,7 @@ import UniformTypeIdentifiers
     private func updateStatusLine() {
         let store = preferences.providers
         withObservationTracking {
-            let fixed = Stats.shared.mistakesFixed
-            status.subtitle = fixed > 0 ? "\(fixed.formatted()) mistakes fixed" : nil
+            status.subtitle = Stats.shared.tally
             let warning = Self.symbol("exclamationmark.triangle")
             if session.isBusy {
                 setStatus("Fixing…", image: Self.symbol(ShortcutSettings.Action.correct.symbol))

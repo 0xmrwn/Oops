@@ -4,7 +4,7 @@ import OopsCore
 import SwiftUI
 
 /// Debug builds only: `-SettingsSnapshots <dir> -SettingsPreviewProviders YES` renders the
-/// speech-model parts of Settings to PNGs offscreen, light and dark, and exits, like `HelloSnapshots`. A model
+/// speech-model, Actions and stats parts of Settings to PNGs offscreen, light and dark, and exits, like `HelloSnapshots`. A model
 /// store that never fetches drives every state; nothing is downloaded or saved. Glass renders flat here.
 @MainActor enum SettingsSnapshots {
     static func render(to directory: URL) {
@@ -55,7 +55,7 @@ import SwiftUI
                 store.chooseDictateModel(.local("parakeet_unified_en"))
                 return AnyView(DictatePage(store: store, local: local, keyboards: keyboards, sources: sources, detail: .constant(nil)))
             }),
-        ]
+        ] + statsPages(in: historyFolder)
         // The first renders after launch come out without glass buttons; the second pass overwrites them.
         for _ in 0..<2 {
             for (name, page) in pages {

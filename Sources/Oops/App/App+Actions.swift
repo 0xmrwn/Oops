@@ -34,6 +34,7 @@ extension AppDelegate {
         }
         actions.retryInTry = { ActionTryModel.shared.retry($0) }
         actions.tryDraftFocused = { ActionTryModel.shared.draftIsFocused }
+        actions.counted = { Stats.shared.record($0) }
         return actions
     }
 

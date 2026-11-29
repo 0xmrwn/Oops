@@ -23,6 +23,12 @@ public enum FillerWords {
 
     /// `transcript` without its filler words.
     public static func apply(_ transcript: String) -> String {
+        var removed = 0
+        return apply(transcript, removed: &removed)
+    }
+
+    /// `transcript` without its filler words; `removed` grows by how many went, for the stats.
+    public static func apply(_ transcript: String, removed count: inout Int) -> String {
         let chars = Array(transcript.unicodeScalars)
         var out = String.UnicodeScalarView()
         // A filler was just removed: the next text decides the spacing.
@@ -31,6 +37,7 @@ public enum FillerWords {
         var index = 0
         while index < chars.count {
             if let end = fillerEnd(chars, at: index) {
+                count += 1
                 out.trimEnd()
                 if !removed { capitalize = chars[index].properties.isUppercase && sentenceStart(out) }
                 index = afterFiller(chars, end)
