@@ -1,7 +1,8 @@
-// The hero's words. The corrections and action results below are what Oops
-// itself produced for these drafts on 28 Nov 2026: its own prompts, decoding
-// and validation (oops-eval), through the Claude Code connection. Fix ran on
-// Haiku, the actions on Sonnet, both at low effort. Only `spoken` is written
+// The hero's words. The correction and action results below are what Oops
+// itself produced for these drafts, the correction on 28 Nov 2026 and the
+// actions on 29 Nov 2026: its own prompts, decoding and validation (oops-eval),
+// through the Claude Code connection. Fix ran on Haiku, the actions on Sonnet,
+// both at low effort. Only `spoken` is written
 // by hand: it stands for a sentence said aloud.
 
 const SCENE = {
@@ -18,39 +19,39 @@ const SCENE = {
 // once the dictated sentence has been added.
 const RESULTS = {
   Shorten: [
-    ["Oops fixes typos right where you type.", 2046],
-    ["Oops fixes typos right where you type. Just say it and it's written.", 2221],
+    ["Oops fixes typos where you type.", 1344],
+    ["Oops fixes typos where you type. Speak, and it writes.", 1953],
+  ],
+  "Translate:English": [
+    ["Typos happen. Oops fixes them right where you typed.", 2160],
+    ["Typos happen. Oops fixes them right where you typed. Say it and it's written.", 1404],
   ],
   "Translate:French": [
-    ["Les fautes de frappe, ça arrive. Oops les corrige directement là où vous les avez tapées.", 2444],
-    ["Les fautes de frappe, ça arrive. Oops les corrige directement là où vous avez tapé. Dites-le et c'est écrit.", 2548],
+    ["Les fautes de frappe, ça arrive. Oops les corrige directement là où vous avez tapé.", 1425],
+    ["Les fautes de frappe, ça arrive. Oops les corrige directement là où vous écrivez. Dites-le, et c'est écrit.", 1704],
   ],
   "Translate:Spanish": [
-    ["Los errores tipográficos pasan. Oops los corrige justo donde escribiste.", 2046],
-    ["Los errores tipográficos pasan. Oops los corrige justo donde escribiste. Dilo y queda escrito.", 2480],
+    ["Los errores tipográficos ocurren. Oops los corrige justo donde escribiste.", 1397],
+    ["Los errores tipográficos pasan. Oops los corrige justo donde escribiste. Dilo y queda escrito.", 2254],
   ],
   "Translate:German": [
-    ["Tippfehler passieren. Oops korrigiert sie direkt dort, wo du sie getippt hast.", 1900],
-    ["Tippfehler passieren. Oops korrigiert sie direkt dort, wo du tippst. Sag es einfach, und es steht da.", 1527],
-  ],
-  "Translate:Italian": [
-    ["Gli errori di battitura capitano. Oops li corregge direttamente dove hai scritto.", 2488],
-    ["Gli errori di battitura capitano. Oops li corregge direttamente dove hai scritto. Dillo e sarà scritto.", 2469],
+    ["Tippfehler passieren. Oops korrigiert sie genau dort, wo du sie getippt hast.", 1304],
+    ["Tippfehler passieren. Oops korrigiert sie direkt dort, wo du tippst. Sprich es aus, und es steht da.", 2068],
   ],
   "Tone:Formal": [
-    ["Typographical errors are inevitable. Oops corrects them directly at the point where they were entered.", 2788],
-    ["Typographical errors are inevitable. Oops corrects them at the point of entry. Simply speak, and your words are transcribed.", 2154],
+    ["Typographical errors are inevitable. Oops corrects them directly where they were typed.", 2046],
+    ["Typographical errors are inevitable. Oops corrects them at the very point where you typed. Speak, and your words are written.", 1376],
   ],
   "Tone:Friendly": [
-    ["Typos happen to everyone! Oops is here to help, quietly fixing them right where you typed.", 2446],
-    ["Typos happen, and that's okay! Oops fixes them right where you typed, so just say it and watch it get written. 😊", 1808],
+    ["Typos happen to all of us! Oops fixes them for you, right where you typed.", 1320],
+    ["Typos happen, and that's okay! Oops fixes them right where you typed. Just say it, and it's written.", 1335],
   ],
   "Tone:Direct": [
-    ["Everyone makes typos. Oops fixes them right where you type.", 2743],
-    ["You will make typos. Oops fixes them right where you type. Speak, and it writes.", 2411],
+    ["Typos happen. Oops fixes them right where you type.", 1768],
+    ["Typos happen. Oops fixes them right where you typed. Speak, and it's written.", 1865],
   ],
-  "Tone:Concise": [
-    ["Oops fixes typos right where you type.", 2427],
-    ["Oops fixes typos right where you type. Just speak, and it writes.", 2098],
+  "Tone:Softer": [
+    ["Typos happen, and that's okay. Oops gently fixes them right where you typed.", 1285],
+    ["Typos happen, and that's okay. Oops gently fixes them right where you typed. Just say it, and it's written.", 1227],
   ],
 };
