@@ -13,11 +13,11 @@ const Wheel = (() => {
     Restore: '<path d="M9 6.5L5 10.5l4 4M5 10.5h9.5a4.25 4.25 0 010 8.5H11"/>',
   };
   // Three of the app's starters on their compass lines; choices run up, right,
-  // down, left. Sharpen prompt is left out: this draft is not a prompt.
+  // down, left. Polish is left out: Fix has already cleaned this draft.
   const ACTIONS = [
-    { name: "Translate", at: [1, 0], ask: "Language", choices: ["French", "Spanish", "German", "Italian"] },
+    { name: "Translate", at: [1, 0], ask: "Language", choices: ["English", "French", "Spanish", "German"] },
     { name: "Shorten", at: [0, 1] },
-    { name: "Tone", at: [-1, 0], ask: "Tone", choices: ["Formal", "Friendly", "Direct", "Concise"] },
+    { name: "Tone", at: [-1, 0], ask: "Tone", choices: ["Formal", "Friendly", "Direct", "Softer"] },
   ];
   const ARROW_ORDER = ["0,-1", "1,0", "0,1", "-1,0"];
   const ARROWS = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] };
