@@ -218,8 +218,11 @@ const acts = {
       eyes.read();
       await beat(mine, took);
       if (mine !== run) return;
+      const before = text();
       did.acted = asked;
-      await swapText(text());
+      // An answer that changes nothing, such as English into English, leaves nothing to restore.
+      if (text() === before) did.acted = false;
+      else await swapText(text());
       Drop.work(false);
       // The draft has changed length: the drop glides back to the caret.
       const done = `${choice.action} · ${(took / 1000).toFixed(1)} s`;
