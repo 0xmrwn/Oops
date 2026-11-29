@@ -7,6 +7,8 @@ extension DictationSession {
     /// nothing. Any other transcript is kept as the last one, written or not.
     func process(released: CaptureInstant?, live: LiveDictation? = nil) async -> Ending {
         guard let recorder else { return .done }
+        // The stats' wait after speaking runs from here, the release, to the words landing.
+        let releasedAt = ContinuousClock.now, mine = turn
         // The stream takes nothing more from the recording: the rest of the clip follows in order.
         await live?.release()
         // The recording is ended first, whatever else is missing: nothing may leave the microphone recording.
@@ -20,6 +22,7 @@ extension DictationSession {
             // Nothing to transcribe, so a hosted stream never commits.
             live?.cancel()
             Self.log.notice("discarded reason=\(String(describing: reason), privacy: .public)")
+            count(.empty)
             return .done
         }
         let hosted = live?.hosted == true, model = loadedModel
@@ -51,12 +54,20 @@ extension DictationSession {
             let first = live.firstWordsAt.map { String(Int($0 / .milliseconds(1))) } ?? "none"
             Self.log.notice("live engine=\(live.hosted ? "openai" : "local", privacy: .public) updates=\(live.updates, privacy: .public) first_ms=\(first, privacy: .public)")
         }
-        guard !trimmed.isEmpty else { return .done }
-        let (polished, cleanupFailed) = await polish(trimmed)
-        guard !polished.isEmpty else { return .done }
+        let durationMs = Int(seconds * 1_000)
+        guard !trimmed.isEmpty else { count(.empty, durationMs: durationMs); return .done }
+        let (polished, cleanupFailed, counts) = await polish(trimmed)
+        guard !polished.isEmpty else { count(.empty, durationMs: durationMs); return .done }
         // Gone before the one write, so the words never show twice; a newer dictation's words are its own.
         if let live, live.turn == turn { drop.showWords(nil) }
         let outcome = await insert(polished)
+        if let counted = Self.counted(outcome) {
+            let row = row(counted, text: counted == .cancelled ? "" : polished, durationMs: durationMs,
+                          seconds: Double(DebugLog.milliseconds(since: releasedAt)) / 1000, counts: counts)
+            // Words no field took count once their Copy is pressed, if it is.
+            // A recording started meanwhile has the drop, so this one's Copy is never offered.
+            if counted == .copied { if turn == mine { copyRow = row } } else { history.stats(row) }
+        }
         // A cancelled insert leaves the last transcript alone, as Hex's cancelled jobs do.
         if outcome != .refused(.cancelled) {
             lastTranscript = polished
@@ -65,7 +76,7 @@ extension DictationSession {
                 ![.refused(.secureField), .refused(.appDenied), .refused(.appTurnedOff)].contains(outcome)
             }
             if kept {
-                history.record(polished, language, historyModel, Int(seconds * 1_000))
+                history.record(polished, language, historyModel, durationMs)
             }
         }
         if outcome == .inserted {
@@ -96,6 +107,7 @@ extension DictationSession {
     /// copy-only dictation leaves it, and the drop says so.
     func copyLast(_ text: String? = nil) {
         guard let text = text ?? lastTranscript else { return }
+        if let copyRow { history.stats(copyRow); self.copyRow = nil }
         copy(text)
         drop.show(.copied)
     }

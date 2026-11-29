@@ -31,6 +31,8 @@ extension AgentRun {
     /// reach it, for as long as the done drop is up.
     func keep(_ written: ActionSession.Written) {
         guard let session, let invocation else { return }
+        var written = written
+        written.run = inTry ? nil : tallied
         kept = written
         session.remember(written)
         session.last = invocation; session.lastInTry = inTry
@@ -64,5 +66,14 @@ extension AgentRun {
     func readyOutcome() async -> ActionOutcome {
         if let readyResult { return readyResult }
         return await withCheckedContinuation { waiting = $0 }
+    }
+
+    /// The run's stats row with what it has learnt so far: the draft it read, how long it worked, what it answered.
+    var tallied: Stats.ActionRun? {
+        guard var row else { return nil }
+        if let snapshot { row.wordsIn = Words.count(in: snapshot.transaction.source); row.app = snapshot.appName }
+        if elapsed > .zero { row.seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18 }
+        row.wordsOut = answerWords
+        return row
     }
 }

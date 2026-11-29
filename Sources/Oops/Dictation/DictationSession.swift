@@ -97,6 +97,8 @@ import OSLog
     var lastTranscript: String?
     /// The last dictation's text where it wrote it into a field, until the next starts: "Clean up with AI" cleans it.
     var lastWritten: String?
+    /// The last recording's stats row while its kept drop offers Copy: counted as copied once Copy is pressed.
+    var copyRow: Stats.Dictation?
     /// Told each dictation written into a field, with the seconds from its release: first run's Try it shows them.
     var onInserted: ((String, Double) -> Void)?
     /// Told when a dictation takes the drop and when it lets go: Try it says it is listening in between.
@@ -211,6 +213,7 @@ import OSLog
             loudness.stop()
             await recorder?.cancel(closingSource: true)
             Self.log.notice("cancelled")
+            count(.cancelled)
             conclude(.done)
         case .inputLost:
             Self.log.notice("input lost recording=\(self.activation.isRecording, privacy: .public)")
@@ -260,7 +263,7 @@ import OSLog
             Self.log.notice("start refused=dropHeld")
             return
         }
-        holdsDrop = true; turn += 1
+        holdsDrop = true; turn += 1; copyRow = nil
         // Never listens in an app the person turned Oops off in: no microphone, transcription or history.
         if let app = await appTurnedOff() { return refuse(.turnedOff(app)) }
         lastWritten = nil

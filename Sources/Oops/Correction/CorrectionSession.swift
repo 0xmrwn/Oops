@@ -29,7 +29,8 @@ import OopsCore
     var generation = UUID()
     var committing = false { didSet { testEditor.canCancel = !committing } }
     /// The last correction: the editor that holds it, the attempt it logged, and which text is in the field.
-    struct LastCorrection { var snapshot: EditorSnapshot; let attempt: UUID; var toggle: CorrectionToggle }
+    /// `model` made the fix, at `fixedAt`, so its revert counts against both in the stats.
+    struct LastCorrection { var snapshot: EditorSnapshot; let attempt: UUID; var toggle: CorrectionToggle; var model: String?; var fixedAt: Date? }
     var lastCorrection: LastCorrection?
     var forgetting: Task<Void, Never>?
     private var recoveryExpiry: Task<Void, Never>?
@@ -186,7 +187,8 @@ import OopsCore
                 // Some spans went in: they can still be reverted, and the rest copied.
                 if self.pendingCorrection != nil {
                     self.remember(.init(snapshot: partial.snapshot, attempt: id,
-                                        toggle: .init(original: partial.snapshot.transaction.before, applied: partial.applied)))
+                                        toggle: .init(original: partial.snapshot.transaction.before, applied: partial.applied),
+                                        model: attempt.counted?.model))
                     self.capsule.model.canRevert = true
                     attempt.trace.applied = partial.applied
                 }

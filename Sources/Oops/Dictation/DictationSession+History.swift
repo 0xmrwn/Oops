@@ -15,6 +15,8 @@ extension DictationSession {
         var replaceLast: @MainActor (String) -> Void = { _ in }
         /// What Paste last dictation writes, given the transcript held in memory.
         var last: @MainActor (_ inMemory: String?) -> String? = { $0 }
+        /// Each dictation's ending, in numbers only, for the stats; told whether or not History keeps anything.
+        var stats: @MainActor (Stats.Dictation) -> Void = { _ in }
 
         static let none = History()
     }
@@ -41,8 +43,37 @@ extension DictationSession {
             return Self.log.notice("paste \(what, privacy: .public) refused=dropHeld")
         }
         holdsDrop = true
+        // The drop's Copy now copies this entry, which counts as no dictation.
+        copyRow = nil
         let ending = Self.ending(await insert(text))
         // Written: nothing to show. Otherwise the drop says why, as after a dictation.
         if ending == .done { holdsDrop = false } else { conclude(ending, copying: text) }
+    }
+
+    /// Counts how a recording ended. A paste from history or Paste last never comes here, nor does a later cleanup of
+    /// the same words: one recording, one row.
+    func count(_ outcome: Stats.Dictation.Outcome, durationMs: Int = 0) {
+        history.stats(row(outcome, durationMs: durationMs))
+    }
+
+    /// The row for the recording now ending.
+    func row(_ outcome: Stats.Dictation.Outcome, text: String = "", durationMs: Int = 0, seconds: Double? = nil,
+             counts: DictationText.Counts = .init()) -> Stats.Dictation {
+        // The language the cleanup settled on (Automatic resolved where the model knows it), without its region.
+        let code = (plan.language ?? language).map { String($0.prefix { $0 != "-" && $0 != "_" }).lowercased() }
+        return Stats.Dictation(date: .now, outcome: outcome, words: Words.count(in: text), durationMs: durationMs, seconds: seconds,
+                               model: historyModel, language: code == "auto" ? nil : code, cleanup: plan.mode.rawValue,
+                               fillersRemoved: counts.fillersRemoved, vocabularyReplacements: counts.vocabularyReplacements)
+    }
+
+    /// How an insert's outcome counts; nil for words a field or app refused, which no one received.
+    static func counted(_ outcome: InsertOutcome) -> Stats.Dictation.Outcome? {
+        switch outcome {
+        case .inserted, .unconfirmed: .written
+        case .refused(.noEditor): .copied
+        case .refused(.cancelled): .cancelled
+        case .refused(.empty): .empty
+        default: nil
+        }
     }
 }

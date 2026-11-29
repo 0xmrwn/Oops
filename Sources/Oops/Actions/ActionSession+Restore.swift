@@ -62,6 +62,7 @@ extension ActionSession {
         do {
             snapshot = try await editing.restore(snapshot, record.applied, id)
             remember(nil)
+            if let run = record.run { counted(run.restored()) }
             let geometry = await editing.geometry(snapshot.element) ?? snapshot.geometry
             guard generation == id else { return .restored }
             drop.show(.restored, geometry: geometry, element: snapshot.element)

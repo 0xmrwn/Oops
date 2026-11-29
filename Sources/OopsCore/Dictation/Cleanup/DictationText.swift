@@ -24,12 +24,31 @@ public enum DictationText {
     /// locally; unsure means no filler removal. With nothing to do, the transcript comes back byte for byte.
     public static func prepare(_ transcript: String, vocabulary: VocabularyDelivery?, cleanups: SmallCleanups, language: String?,
                                detected: String? = nil) -> String {
+        var counts = Counts()
+        return prepare(transcript, vocabulary: vocabulary, cleanups: cleanups, language: language, detected: detected, counts: &counts)
+    }
+
+    /// How much the small steps changed, in numbers only, for the stats: fillers taken out, and words the fuzzy
+    /// replacement swapped for vocabulary terms. An engine that took the list itself reports none.
+    public struct Counts: Equatable, Sendable {
+        public var fillersRemoved = 0, vocabularyReplacements = 0
+        public init(fillersRemoved: Int = 0, vocabularyReplacements: Int = 0) {
+            self.fillersRemoved = fillersRemoved; self.vocabularyReplacements = vocabularyReplacements
+        }
+    }
+
+    /// As `prepare(_:vocabulary:cleanups:language:detected:)`, adding what it changed to `counts`.
+    public static func prepare(_ transcript: String, vocabulary: VocabularyDelivery?, cleanups: SmallCleanups, language: String?,
+                               detected: String? = nil, counts: inout Counts) -> String {
         var text = transcript
-        if case let .fuzzyReplacement(terms)? = vocabulary, !terms.isEmpty { text = FuzzyReplacement.apply(text, terms: terms) }
+        if case let .fuzzyReplacement(terms)? = vocabulary, !terms.isEmpty {
+            text = FuzzyReplacement.apply(text, terms: terms, replaced: &counts.vocabularyReplacements)
+        }
         var base = language.map(baseCode)
         if base == nil || base == "auto" { base = detected.map(baseCode) ?? (cleanups.fillers ? fillerLanguage(of: text) : nil) }
-        let fillers = cleanups.fillers && base.map(FillerWords.applies(to:)) == true
-        return TranscriptCleanup.apply(text, fillers: fillers, formatting: cleanups.formatting, symbols: cleanups.symbols)
+        // Fillers first, as `TranscriptCleanup` orders them, here so their count comes back.
+        if cleanups.fillers, base.map(FillerWords.applies(to:)) == true { text = FillerWords.apply(text, removed: &counts.fillersRemoved) }
+        return TranscriptCleanup.apply(text, fillers: false, formatting: cleanups.formatting, symbols: cleanups.symbols)
     }
 
     private static func baseCode(_ language: String) -> String {

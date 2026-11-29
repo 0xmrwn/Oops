@@ -109,6 +109,9 @@ extension DictationHistoryRetention {
 
     func text(of id: Int) -> String? { history.text(of: id) }
 
+    /// Every entry still kept, newest first, for seeding the stats.
+    func kept() -> [DictationHistoryEntry] { history.recent(.max) }
+
     func delete(_ id: Int) throws {
         defer { changed() }
         try history.delete(id)

@@ -21,6 +21,12 @@ public enum FuzzyReplacement {
     /// `text` with words matching `terms` replaced by them, case pattern and surrounding punctuation kept. Words
     /// are rejoined with single spaces.
     public static func apply(_ text: String, terms: [String], threshold: Double = defaultThreshold) -> String {
+        var replaced = 0
+        return apply(text, terms: terms, threshold: threshold, replaced: &replaced)
+    }
+
+    /// As `apply(_:terms:threshold:)`; `replaced` grows by each word or phrase that changed, for the stats.
+    public static func apply(_ text: String, terms: [String], threshold: Double = defaultThreshold, replaced: inout Int) -> String {
         if terms.isEmpty { return text }
         let keys = terms.enumerated().flatMap { matchKeys($1, wordIndex: $0) }
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -42,7 +48,9 @@ public enum FuzzyReplacement {
             if let best {
                 let ngram = Array(words[index ..< index + best.count])
                 let corrected = preserveCasePattern(ngram[0], best.replacement)
-                result.append(extractPunctuation(ngram[0]).prefix + corrected + extractPunctuation(ngram[best.count - 1]).suffix)
+                let written = extractPunctuation(ngram[0]).prefix + corrected + extractPunctuation(ngram[best.count - 1]).suffix
+                if written != ngram.joined(separator: " ") { replaced += 1 }
+                result.append(written)
                 index += best.count
             } else {
                 result.append(words[index])

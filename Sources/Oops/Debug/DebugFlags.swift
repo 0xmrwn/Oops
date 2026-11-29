@@ -186,7 +186,7 @@ enum DebugFlags {
     static var pointer: String? { string("SettingsPreviewPointer") }
     /// Cycles the tabs, for recordings.
     static var cycleTabs: Bool { bool("SettingsPreviewCycle") }
-    /// A generated month of stats; nothing is written.
+    /// Generated weeks of Fix, Dictate and Actions stats; nothing is written.
     static var sampleStats: Bool { bool("SettingsPreviewStats") }
     /// Settings opens behind every other window, without activating Oops, and draws as a key window would, for
     /// captures that never take the screen.

@@ -67,4 +67,15 @@ final class CleanupDictationTextTests: XCTestCase {
             XCTAssertEqual(DictationText.prepare(text, vocabulary: delivery, cleanups: .off, language: "en"), text)
         }
     }
+
+    func testCountsWhatTheFillersAndFuzzyReplacementChanged() {
+        var counts = DictationText.Counts()
+        let text = DictationText.prepare("Um, open tail scale, uh, and Tailscale again", vocabulary: .fuzzyReplacement(["Tailscale"]),
+                                         cleanups: SmallCleanups(fillers: true), language: "en", counts: &counts)
+        XCTAssertEqual(text, "Open Tailscale, and Tailscale again")
+        XCTAssertEqual(counts, DictationText.Counts(fillersRemoved: 2, vocabularyReplacements: 1), "a word already right is no replacement")
+        var none = DictationText.Counts()
+        _ = DictationText.prepare("Um, ja", vocabulary: nil, cleanups: SmallCleanups(fillers: true), language: "de", counts: &none)
+        XCTAssertEqual(none, DictationText.Counts())
+    }
 }

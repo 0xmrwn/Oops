@@ -282,14 +282,13 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Oops").font(.system(size: 26, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 // The running tally, once there is one; it opens the charts.
-                let fixed = Stats.shared.mistakesFixed
-                if fixed > 0 {
+                if let tally = Stats.shared.tally {
                     Button {
                         // Choosing General again would pop its page, so only switch from another tab.
                         if page != .general { pageSelection.wrappedValue = .general }
                         withAnimation(SettingsMotion.drill(reduceMotion)) { generalDetail = .stats }
                     } label: {
-                        Text("\(fixed.formatted()) mistakes fixed").font(.callout).secondaryText().monospacedDigit()
+                        Text(tally).font(.callout).secondaryText().monospacedDigit()
                             .contentTransition(.numericText())
                     }
                     .buttonStyle(.plain)

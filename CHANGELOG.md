@@ -2,6 +2,10 @@
 
 Written by hand for people using Oops, not from commits: list what someone would notice, in plain words. Settings → General → Changelog shows this file: each `## ` heading is a release, newest first, version only (no dates), each `- ` line an entry; **bold** and `code` render. The same section becomes an update's release notes, so rename `## X.Y.Z (unreleased)` to `## X.Y.Z` before building the release.
 
+## 0.4.0 (unreleased)
+
+- Stats now count Dictate and Actions as well as Fix. Settings → General shows mistakes fixed, words dictated and actions run, and the Stats page has a card for each feature, the models and apps you use them with, and when in the week you use Oops. Dictations still in your history from before this update are counted too.
+
 ## 0.3.0
 
 - **Actions is new.** Press its shortcut where you're typing and a wheel of actions opens. Point at one with an arrow key and let go, and Oops runs it on your draft, or on what you selected, and writes the result in its place. It starts with Polish, Translate, Shorten and Tone, and you can type an instruction instead of choosing one. To undo, press the drop's undo button while the result shows, open the wheel again and choose Restore where the action was, or choose Restore last action in the menu bar menu.

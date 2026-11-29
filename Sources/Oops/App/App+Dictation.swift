@@ -47,6 +47,8 @@ extension AppDelegate {
     /// old entries at launch. An entry records the app in front, the model the dictation ran with and how long it listened.
     private func dictationHistory(_ providers: ProviderStore, _ local: LocalModels) -> DictationSession.History {
         let model = DictationHistoryModel.shared
+        // Dictations from before Oops counted them, once, while history still holds them.
+        Stats.shared.backfillDictations(model.kept())
         model.insert = { [weak self] text in
             Task {
                 await Self.stepBack()
@@ -66,7 +68,13 @@ extension AppDelegate {
                              application: app?.localizedName ?? bundleID.map(AppScope.name), bundleID: bundleID, durationMs: durationMs)
             },
             replaceLast: { model.replaceLast($0) },
-            last: { model.lastText(inMemory: $0) })
+            last: { model.lastText(inMemory: $0) },
+            stats: { dictation in
+                var dictation = dictation
+                let app = NSWorkspace.shared.frontmostApplication
+                dictation.app = app?.localizedName ?? app?.bundleIdentifier.map(AppScope.name)
+                Stats.shared.record(dictation)
+            })
     }
 
     /// Settings' Insert: the caret is in the app Settings covered, so Oops hides and waits, at most about a second,
