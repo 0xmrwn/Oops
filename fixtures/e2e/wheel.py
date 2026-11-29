@@ -32,7 +32,7 @@ WHEEL = [
         **CHOICE,
         steps=OPEN + [("key", "right", "tap"), ("wait", 300), ("key", "up", "tap")],
         outcomes=["written"],
-        seen=["select=right", "bloomChoices=up,right,down,left", "run=Translate/French"],
+        seen=["select=right", "bloomChoices=up,right,down,left", "run=Translate/English"],
         final="bonjour",
         calls=1,
     ),
@@ -64,7 +64,7 @@ WHEEL = [
         + [("key", "right", "tap"), ("wait", 300), ("key", "up", "tap"), ("outcome",)]
         + [("shortcut",), ("wait", 300), ("key", "right", "tap")],
         outcomes=["written", "restored"],
-        seen=["run=Translate/French", "restore"],
+        seen=["run=Translate/English", "restore"],
         counts={"bloomChoices": 1},
         calls=1,
     ),
