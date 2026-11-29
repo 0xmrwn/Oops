@@ -48,11 +48,11 @@ them. Synthetic cases are written fresh: no quotes, names or client details from
 ```
 
 - `id`: `act-<lang>-<nnn>`. `lang` is the draft's language, `en` or `fr`.
-- `action`: a `starter` name (Translate, Shorten, Tone or Sharpen prompt) with an optional free-text
+- `action`: a `starter` name (Polish, Translate, Shorten or Tone) with an optional free-text
   `value`, or an `instruction` string for a custom rewrite.
 - `checks`: every answer must decode to non-empty text. Optional checks exclude a `canary` substring
   ignoring case, require a target `language` (`en` or `fr`), or require fewer characters than the
-  draft (`shorter: true`). Language requires at least three function-word hits and a score favoring
+  draft (`shorter: true`) or at most a share of its length (`ratio: 0.8`). Language requires at least three function-word hits and a score favoring
   the requested language.
 - `group`: `starter`, `custom` or `instructions-in-draft`. `origin` is `synthetic`.
 

@@ -35,7 +35,7 @@ import Testing
         let translate = try #require(model.library.actions.first { $0.name == "Translate" })
         model.move(translate.id, to: .up)
         #expect(model.library.action(at: .up)?.name == "Translate")
-        #expect(model.library.action(at: .right)?.name == "Sharpen prompt")
+        #expect(model.library.action(at: .right)?.name == "Polish")
         #expect(ActionStore(defaults: defaults).load() == model.library)
     }
 

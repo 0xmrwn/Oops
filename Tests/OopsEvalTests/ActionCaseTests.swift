@@ -111,6 +111,12 @@ final class ActionCaseTests: XCTestCase {
         XCTAssertEqual(mixed.effectivePrompts, [fix.request.instructions, action.request.instructions].sorted())
     }
 
+    func testARatioAsksForARealCut() {
+        let checks = ActionChecks(shorter: true, ratio: 0.5)
+        XCTAssertEqual(checks.evaluate(input: "1234567890", output: "12345").shorter, true)
+        XCTAssertEqual(checks.evaluate(input: "1234567890", output: "123456").shorter, false)
+    }
+
     func testEchoLeavesTranslationsAndShorteningUnfulfilled() async throws {
         let items = try cases()
         let results = await Runner.run(items, backend: EchoBackend(), jobs: 2) { _ in }

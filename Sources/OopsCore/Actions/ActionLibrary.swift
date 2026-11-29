@@ -15,14 +15,23 @@ public struct ActionLibrary: Codable, Equatable, Sendable {
 
     /// What a new library holds. They are ordinary actions, edited and deleted like any other.
     public static let starters = ActionLibrary(actions: [
-        Action(symbol: "sparkles", name: "Sharpen prompt",
-               instruction: "Make this prompt " + Action.choiceMark + " so a model does the task better. Keep my intent and my constraints.",
-               choice: ActionChoice(name: "How", values: [.up: "Clearer", .right: "More ambitious", .down: "Deeper"]), place: .up),
-        Action(symbol: "globe", name: "Translate", instruction: "Translate the text into " + Action.choiceMark + ". Keep names, formatting and tone.",
-               choice: ActionChoice(name: "Language", values: [.up: "French", .right: "Spanish", .down: "German", .left: "Italian"]), place: .right),
-        Action(symbol: "arrow.down.right.and.arrow.up.left", name: "Shorten", instruction: "Make the text shorter without losing its meaning.", place: .down),
-        Action(symbol: "text.bubble", name: "Tone", instruction: "Rewrite the text in a " + Action.choiceMark + " tone. Keep the meaning.",
-               choice: ActionChoice(name: "Tone", values: [.up: "Formal", .right: "Friendly", .down: "Direct", .left: "Concise"]), place: .left),
+        Action(symbol: "wand.and.stars", name: "Polish",
+               instruction: "Rewrite the text so it reads clearly and flows well: fix awkward phrasing, tighten loose sentences and correct mistakes. "
+                   + "Keep my meaning, my voice and how formal or casual it is, and keep it about the same length. Don't add anything new.",
+               place: .up),
+        Action(symbol: "globe", name: "Translate",
+               instruction: "Translate the text into " + Action.choiceMark + " so it reads as if it had been written in that language. "
+                   + "Keep the tone and how formal or casual it is, keep the formatting, and leave names, links and code as they are. "
+                   + "If the text is already in that language, return it unchanged.",
+               choice: ActionChoice(name: "Language", values: [.up: "English", .right: "French", .down: "Spanish", .left: "German"]), place: .right),
+        Action(symbol: "arrow.down.right.and.arrow.up.left", name: "Shorten",
+               instruction: "Cut the text down to as few words as you can. Keep what the reader needs to know or do, with its names, numbers and dates, "
+                   + "and keep my voice. Cut greetings, thanks, hedging, background and anything the reader can do without.",
+               place: .down),
+        Action(symbol: "text.bubble", name: "Tone",
+               instruction: "Rewrite the text so its tone is " + Action.choiceMark + ". Change only how it is said: keep every fact, name and request, "
+                   + "add nothing new, and keep it about the same length. If the tone is already right, change very little.",
+               choice: ActionChoice(name: "Tone", values: [.up: "Formal", .right: "Friendly", .down: "Direct", .left: "Softer"]), place: .left),
     ])
 
     public func action(at place: ActionPlace) -> Action? { actions.first { $0.place == place } }
