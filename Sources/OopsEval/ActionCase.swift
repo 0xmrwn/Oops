@@ -60,7 +60,7 @@ struct ActionChecks: Codable, Sendable {
             result.language = score.hits >= 3 && (language == .en ? score.value < 0 : score.value > 0)
         }
         if shorter == true { result.shorter = output.count < input.count }
-        if let ratio { result.shorter = result.shorter != false && Double(output.count) <= ratio * Double(input.count) }
+        if let ratio { result.shorter = result.shorter != false && Double(output.count) / Double(max(input.count, 1)) <= ratio }
         return result
     }
 }

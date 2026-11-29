@@ -115,6 +115,8 @@ final class ActionCaseTests: XCTestCase {
         let checks = ActionChecks(shorter: true, ratio: 0.5)
         XCTAssertEqual(checks.evaluate(input: "1234567890", output: "12345").shorter, true)
         XCTAssertEqual(checks.evaluate(input: "1234567890", output: "123456").shorter, false)
+        let draft = String(repeating: "a", count: 100)
+        XCTAssertEqual(ActionChecks(ratio: 0.58).evaluate(input: draft, output: String(draft.prefix(58))).shorter, true, "at the limit")
     }
 
     func testEchoLeavesTranslationsAndShorteningUnfulfilled() async throws {
