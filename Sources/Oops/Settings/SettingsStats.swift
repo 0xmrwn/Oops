@@ -57,6 +57,8 @@ struct StatsPage: View {
             let summary = StatsSummary(events: stats.events, dictations: stats.dictations, actions: stats.actions, range: range)
             VStack(alignment: .leading, spacing: 20) {
                 GlassChoice(title: "Range", choices: StatsRange.allCases.map { ($0, $0.title) }, selection: $range)
+                    // On the bare page the pill's glass blurs the label behind it; an empty glass makes the labels its content.
+                    .glassEffect(.identity, in: .capsule)
                 if summary.isEmpty {
                     Text("Nothing yet").secondaryText().frame(maxWidth: .infinity).settingsSurface()
                 } else {
