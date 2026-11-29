@@ -99,7 +99,8 @@ extension StatsSummary {
 
     // MARK: Records
 
-    var longestDictation: Stats.Dictation? { spoken.max { $0.durationMs < $1.durationMs } }
+    /// Among dictations with their microphone time: seeded ones may have none.
+    var longestDictation: Stats.Dictation? { spoken.filter { $0.durationMs > 0 }.max { $0.durationMs < $1.durationMs } }
     var mostFixes: Stats.Event? { corrections.filter { $0.outcome == .fixed }.max { ($0.fixes, $1.date) < ($1.fixes, $0.date) } }
 
     /// The week with the fewest mistakes per 100 words, among weeks long enough to tell.

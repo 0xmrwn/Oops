@@ -27,7 +27,7 @@ import Testing
         let failing = try Fixture(providers: false)
         _ = await failing.session.run(.typed("x"))?.value
         #expect(failing.rows.map(\.outcome) == [.failed])
-        #expect(failing.rows.first?.name == "Action" && failing.rows.first?.actionID == nil)
+        #expect(failing.rows.first?.name.isEmpty == true && failing.rows.first?.actionID == nil)
 
         let cancelled = try Fixture(reply: #"{"text":"new"}"#)
         cancelled.read = { throw CancellationError() }
@@ -37,6 +37,25 @@ import Testing
         let inTry = try Fixture(reply: #"{"text":"new"}"#)
         _ = await inTry.session.run(.typed("x"), inTry: true)?.value
         #expect(inTry.rows.isEmpty)
+    }
+
+    @Test func `nothing typed reaches the file: not a typed instruction, not a value typed at a choice ring`() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("oops-action-typed-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stats = Stats(file: root.appendingPathComponent("corrections.jsonl"))
+        let fixture = try Fixture(reply: #"{"text":"Done"}"#)
+        fixture.session.counted = { stats.record($0) }
+        fixture.read = { try snapshot("Some draft") }
+        let translate = try #require(ActionLibrary.starters.action(at: .right))
+        #expect(await fixture.session.run(.typed("make it sound like a pirate"))?.value == .written)
+        #expect(await fixture.session.run(.saved(translate, value: "Klingon please"))?.value == .written)
+        #expect(await fixture.session.run(.saved(translate, value: "Spanish"))?.value == .written)
+        let file = try String(contentsOf: root.appendingPathComponent("actions.jsonl"), encoding: .utf8)
+        #expect(!file.contains("pirate") && !file.contains("Klingon"))
+        #expect(stats.actions.map(\.name) == ["", "Translate", "Translate"])
+        #expect(stats.actions.map(\.choice) == [nil, nil, "Spanish"])
+        let summary = StatsSummary(events: [], dictations: [], actions: stats.actions, range: .all)
+        #expect(Set(summary.actionRows.map(\.name)) == ["Typed", "Translate"])
     }
 
     @Test func `an agent run counts as an agent's`() async throws {

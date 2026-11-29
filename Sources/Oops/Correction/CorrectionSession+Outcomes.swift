@@ -43,7 +43,7 @@ extension CorrectionSession {
         let revertible = snapshot.strategy != .copy
         remember(revertible ? .init(snapshot: snapshot, attempt: id, toggle: .init(original: snapshot.transaction.before,
                                                                                   applied: applied, date: appliedAt),
-                                                     model: attempt.counted?.model) : nil)
+                                                     model: attempt.counted?.model, fixedAt: appliedAt) : nil)
         if let fixture = attempt.fixture {
             fixture.corrected(before: snapshot.transaction.before, expected: applied, seconds: seconds)
         } else { testEditor.restoreUnavailable() }

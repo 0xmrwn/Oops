@@ -7,6 +7,8 @@ extension DictationSession {
     /// nothing. Any other transcript is kept as the last one, written or not.
     func process(released: CaptureInstant?, live: LiveDictation? = nil) async -> Ending {
         guard let recorder else { return .done }
+        // The stats' wait after speaking runs from here, the release, to the words landing.
+        let releasedAt = ContinuousClock.now, mine = turn
         // The stream takes nothing more from the recording: the rest of the clip follows in order.
         await live?.release()
         // The recording is ended first, whatever else is missing: nothing may leave the microphone recording.
@@ -60,8 +62,11 @@ extension DictationSession {
         if let live, live.turn == turn { drop.showWords(nil) }
         let outcome = await insert(polished)
         if let counted = Self.counted(outcome) {
-            count(counted, text: counted == .cancelled ? "" : polished, durationMs: durationMs,
-                  seconds: Double(DebugLog.milliseconds(since: began)) / 1000, counts: counts)
+            let row = row(counted, text: counted == .cancelled ? "" : polished, durationMs: durationMs,
+                          seconds: Double(DebugLog.milliseconds(since: releasedAt)) / 1000, counts: counts)
+            // Words no field took count once their Copy is pressed, if it is.
+            // A recording started meanwhile has the drop, so this one's Copy is never offered.
+            if counted == .copied { if turn == mine { copyRow = row } } else { history.stats(row) }
         }
         // A cancelled insert leaves the last transcript alone, as Hex's cancelled jobs do.
         if outcome != .refused(.cancelled) {
@@ -102,6 +107,7 @@ extension DictationSession {
     /// copy-only dictation leaves it, and the drop says so.
     func copyLast(_ text: String? = nil) {
         guard let text = text ?? lastTranscript else { return }
+        if let copyRow { history.stats(copyRow); self.copyRow = nil }
         copy(text)
         drop.show(.copied)
     }

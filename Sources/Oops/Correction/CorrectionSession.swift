@@ -29,8 +29,8 @@ import OopsCore
     var generation = UUID()
     var committing = false { didSet { testEditor.canCancel = !committing } }
     /// The last correction: the editor that holds it, the attempt it logged, and which text is in the field.
-    /// `model` made the fix, so its revert counts against it in the stats.
-    struct LastCorrection { var snapshot: EditorSnapshot; let attempt: UUID; var toggle: CorrectionToggle; var model: String? }
+    /// `model` made the fix, at `fixedAt`, so its revert counts against both in the stats.
+    struct LastCorrection { var snapshot: EditorSnapshot; let attempt: UUID; var toggle: CorrectionToggle; var model: String?; var fixedAt: Date? }
     var lastCorrection: LastCorrection?
     var forgetting: Task<Void, Never>?
     private var recoveryExpiry: Task<Void, Never>?

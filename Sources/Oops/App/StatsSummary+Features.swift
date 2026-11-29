@@ -85,22 +85,27 @@ extension StatsSummary {
     }
 
     struct ActionRow: Identifiable {
+        /// The action's id, or the one bucket of typed instructions: two actions may share a name.
+        let id: String
         let name: String
         let place: ActionPlace?
         let runs: Int
         let fact: Fact?
-        var id: String { name }
     }
+
+    /// Typed instructions keep no name, nor anything typed: they show together under this one.
+    static let typedName = "Typed"
 
     /// A word change smaller than this is not worth telling.
     static let notableWordChange = 0.15
 
     var actionRows: [ActionRow] {
-        Dictionary(grouping: actions.filter { $0.outcome == .applied || $0.outcome == .restored }) { $0.actionID?.uuidString ?? $0.name }
-            .values.compactMap { runs in
+        Dictionary(grouping: actions.filter { $0.outcome == .applied || $0.outcome == .restored }) { $0.actionID?.uuidString ?? "typed" }
+            .compactMap { key, runs in
                 let applied = runs.filter(\.outcome.counts)
                 guard let latest = applied.max(by: { $0.date < $1.date }) else { return nil }
-                return ActionRow(name: latest.name, place: latest.place, runs: applied.count, fact: Self.fact(runs))
+                return ActionRow(id: key, name: latest.actionID == nil ? Self.typedName : latest.name, place: latest.place,
+                                 runs: applied.count, fact: Self.fact(runs))
             }
         .sorted { ($0.runs, $1.name) > ($1.runs, $0.name) }
         .prefix(4).map(\.self)

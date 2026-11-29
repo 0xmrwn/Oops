@@ -54,11 +54,13 @@ extension Stats {
         var app: String?
         /// Where the action sat on the wheel, kept so the wheel still draws once the action is deleted.
         var place: ActionPlace?
+        /// For a restore: when the run it puts back was applied, so it counts against that run's range.
+        var of: Date?
 
         /// The row for putting this applied run's draft back: the same action, choice, model and app, nothing timed.
-        func restored(at date: Date = .now) -> ActionRun {
-            ActionRun(date: date, outcome: .restored, actionID: actionID, name: name, choice: choice, agent: agent, model: model,
-                      app: app, place: place)
+        func restored(at now: Date = .now) -> ActionRun {
+            ActionRun(date: now, outcome: .restored, actionID: actionID, name: name, choice: choice, agent: agent, model: model,
+                      app: app, place: place, of: date)
         }
     }
 }

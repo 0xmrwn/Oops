@@ -71,11 +71,12 @@ extension CorrectionSession {
                         : try await self.editor.replace(snapshot, from: from, to: to, caret: Self.caret(after: toggle, in: snapshot),
                                                         clipboard: clipboard, protected: protected)
                 }) != nil, generation == id else { return }
-                remember(.init(snapshot: snapshot, attempt: record.attempt, toggle: toggle.toggled(), model: record.model))
+                remember(.init(snapshot: snapshot, attempt: record.attempt, toggle: toggle.toggled(), model: record.model, fixedAt: record.fixedAt))
                 capsule.model.canRevert = !restoring
                 if restoring { DebugLog.recordRevert(of: record.attempt) } else { DebugLog.recordReapply(of: record.attempt) }
                 if snapshot.pid != getpid() {
-                    Stats.shared.record(.init(date: .now, outcome: restoring ? .reverted : .reapplied, model: record.model, app: snapshot.appName))
+                    Stats.shared.record(.init(date: .now, outcome: restoring ? .reverted : .reapplied, model: record.model,
+                                              app: snapshot.appName, of: record.fixedAt))
                 }
                 let diff = WordDiff(before: from, after: to)
                 if restoring { fixture?.restored(corrected: from, original: to) } else { fixture?.corrected(before: from, expected: to, seconds: nil) }

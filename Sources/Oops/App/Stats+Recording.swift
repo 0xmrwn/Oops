@@ -21,19 +21,26 @@ extension Stats {
     var backfillMarker: URL { file.deletingLastPathComponent().appendingPathComponent(".dictations-backfilled") }
 
     /// Once ever: before Oops counted dictations, the ones still in history are the only record of them, so they seed
-    /// the file as written dictations, oldest first, with their words counted and their text left behind.
+    /// the file as written dictations, oldest first, with their words counted and their text left behind. The marker
+    /// goes down only once the rows are safely written; a failed write tries again at the next launch.
     func backfillDictations(_ entries: [DictationHistoryEntry]) {
         guard recording, !FileManager.default.fileExists(atPath: backfillMarker.path) else { return }
-        try? FileManager.default.createDirectory(at: backfillMarker.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard FileManager.default.createFile(atPath: backfillMarker.path, contents: nil) else { return }
         // A Mac that already counts dictations has nothing to seed.
-        guard !FileManager.default.fileExists(atPath: dictationsFile.path) else { return }
-        let rows = entries.sorted { $0.timestampMs < $1.timestampMs }.map { entry in
-            Dictation(date: Date(timeIntervalSince1970: Double(entry.timestampMs) / 1000), outcome: .written,
-                      words: Words.count(in: entry.text), durationMs: entry.durationMs ?? 0, model: entry.model,
-                      language: entry.language, app: entry.application)
+        if !FileManager.default.fileExists(atPath: dictationsFile.path) {
+            let rows = entries.sorted { $0.timestampMs < $1.timestampMs }.map { entry in
+                Dictation(date: Date(timeIntervalSince1970: Double(entry.timestampMs) / 1000), outcome: .written,
+                          words: Words.count(in: entry.text), durationMs: entry.durationMs ?? 0, model: entry.model,
+                          language: entry.language, app: entry.application)
+            }
+            if !rows.isEmpty {
+                do {
+                    try FileManager.default.createDirectory(at: dictationsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try Self.lines(rows).write(to: dictationsFile, options: .atomic)
+                } catch { return }
+                if loadedDictations != nil { withMutation(keyPath: \.dictations) { loadedDictations = rows + (loadedDictations ?? []) } }
+            }
         }
-        Self.append(rows, to: dictationsFile)
-        if loadedDictations != nil { withMutation(keyPath: \.dictations) { loadedDictations = rows + (loadedDictations ?? []) } }
+        try? FileManager.default.createDirectory(at: backfillMarker.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: backfillMarker.path, contents: nil)
     }
 }

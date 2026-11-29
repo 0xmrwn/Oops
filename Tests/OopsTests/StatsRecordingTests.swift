@@ -45,6 +45,34 @@ import Testing
         #expect(self.stats.dictations.isEmpty)
     }
 
+    @Test func `an empty history marks the seeding done`() {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stats = stats
+        stats.backfillDictations([])
+        #expect(FileManager.default.fileExists(atPath: stats.backfillMarker.path))
+        #expect(!FileManager.default.fileExists(atPath: stats.dictationsFile.path))
+        stats.backfillDictations([entry(1, "bonjour", durationMs: 1_000)])
+        #expect(stats.dictations.isEmpty)
+    }
+
+    @Test func `a reset that fails partway leaves memory matching the disk`() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stats = stats
+        stats.record(Stats.Event(date: .now, outcome: .clear, words: 3))
+        stats.record(Stats.Dictation(date: .now, outcome: .written, words: 4))
+        // A folder holding a locked file where the action runs go: deleting it fails.
+        let locked = stats.actionsFile.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: stats.actionsFile, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: locked.path, contents: Data())
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+        #expect(stats.events.count == 1 && stats.dictations.count == 1)
+        #expect(throws: (any Error).self) { try stats.reset() }
+        #expect(stats.events.isEmpty && stats.dictations.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: stats.file.path))
+        #expect(!FileManager.default.fileExists(atPath: stats.dictationsFile.path))
+    }
+
     @Test func `a Mac that already counts dictations seeds nothing`() {
         defer { try? FileManager.default.removeItem(at: root) }
         let stats = stats

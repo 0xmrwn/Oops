@@ -41,7 +41,7 @@ import XCTest
 
     func testEachInsertEndingMapsToAnOutcome() async throws {
         let cases: [(InsertOutcome, Stats.Dictation.Outcome?)] = [
-            (.unconfirmed, .written), (.refused(.noEditor), .copied), (.refused(.cancelled), .cancelled),
+            (.unconfirmed, .written), (.refused(.noEditor), nil), (.refused(.cancelled), .cancelled),
             (.refused(.secureField), nil), (.refused(.appDenied), nil),
         ]
         for (insert, expected) in cases {
@@ -55,6 +55,30 @@ import XCTest
             try await run.settle()
             XCTAssertEqual(rows.map(\.outcome), expected.map { [$0] } ?? [], "\(insert)")
         }
+    }
+
+    func testWordsNoFieldTookCountOnceTheirCopyIsPressed() async throws {
+        let run = try DictationSessionRun(self, mode: .holdOnly, history: history)
+        run.inserts.outcome = .refused(.noEditor)
+        try await dictate(run)
+        XCTAssertEqual(run.drop.states.last, .kept)
+        XCTAssertEqual(rows.count, 0, "an offer alone delivers nothing")
+        let copy = try XCTUnwrap(run.drop.action)
+        copy.perform()
+        copy.perform()
+        XCTAssertEqual(rows.map(\.outcome), [.copied], "once per recording")
+        XCTAssertEqual(rows.first?.words, 1)
+
+        rows = []
+        let ignored = try DictationSessionRun(self, mode: .holdOnly, history: history)
+        ignored.inserts.outcome = .refused(.noEditor)
+        try await dictate(ignored)
+        XCTAssertEqual(ignored.drop.states.last, .kept)
+        ignored.session.paste("An entry")
+        try await ignored.until { ignored.inserts.texts.count == 2 }
+        try await ignored.until { ignored.drop.states.filter { $0 == .kept }.count == 2 }
+        try XCTUnwrap(ignored.drop.action).perform()
+        XCTAssertEqual(rows.count, 0, "an ignored offer counts nothing, and an entry's Copy is no dictation")
     }
 
     func testNothingHeardCountsAsEmpty() async throws {

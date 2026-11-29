@@ -61,15 +61,34 @@ struct StatsSummary {
     let now: Date
     let calendar: Calendar
     let start: Date?
+    /// Days while they stay wide enough to read; weeks for a year, and for all time by how long it is. Worked out
+    /// once: every bar's date is bucketed by it.
+    let bucket: Calendar.Component
 
+    /// An undo (a revert, a reapply, a restore) belongs to the range of the use it undoes, whatever its own date, so
+    /// shares compare a range's uses with what became of them. Rows from before that link fall back to their date.
     init(events: [Stats.Event], dictations: [Stats.Dictation], actions: [Stats.ActionRun],
          range: StatsRange, now: Date = .now, calendar: Calendar = .current) {
         let start = range.start(now: now, calendar: calendar)
         let inRange = { (date: Date) in start.map { date >= $0 } ?? true }
-        corrections = events.filter { inRange($0.date) }
+        corrections = events.filter { inRange($0.of ?? $0.date) }
         self.dictations = dictations.filter { inRange($0.date) }
-        self.actions = actions.filter { inRange($0.date) }
+        self.actions = actions.filter { inRange($0.of ?? $0.date) }
         self.range = range; self.now = now; self.calendar = calendar; self.start = start
+        let first = [corrections.filter { $0.outcome == .fixed || $0.outcome == .clear }.map(\.date).min(),
+                     self.dictations.filter(\.outcome.counts).map(\.date).min(),
+                     self.actions.filter(\.outcome.counts).map(\.date).min()].compactMap(\.self).min()
+        bucket = Self.bucket(range, first: first ?? now, now: now, calendar: calendar)
+    }
+
+    private static func bucket(_ range: StatsRange, first: Date, now: Date, calendar: Calendar) -> Calendar.Component {
+        switch range {
+        case .week, .month: return .day
+        case .year: return .weekOfYear
+        case .all:
+            let days = calendar.dateComponents([.day], from: first, to: now).day ?? 0
+            return days <= 92 ? .day : days <= 730 ? .weekOfYear : .month
+        }
     }
 
     /// One count per feature used, joined; nil before any. Only Fix used reads as it always has.
@@ -105,18 +124,6 @@ struct StatsSummary {
     // MARK: Activity
 
     struct Bar: Identifiable { let date: Date; let feature: StatsFeature; let count: Int; var id: String { "\(date)\(feature)" } }
-
-    /// Days while they stay wide enough to read; weeks for a year, and for all time by how long it is.
-    var bucket: Calendar.Component {
-        switch range {
-        case .week, .month: return .day
-        case .year: return .weekOfYear
-        case .all:
-            let first = uses.map(\.date).min() ?? now
-            let days = calendar.dateComponents([.day], from: first, to: now).day ?? 0
-            return days <= 92 ? .day : days <= 730 ? .weekOfYear : .month
-        }
-    }
 
     func bucketStart(_ date: Date) -> Date { calendar.dateInterval(of: bucket, for: date)?.start ?? date }
 

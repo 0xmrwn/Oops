@@ -23,6 +23,8 @@ import Observation
         var model: String?
         /// The app the draft was in, by name.
         var app: String?
+        /// For a revert or a reapply: when the fix it undoes was made, so it counts against that fix's range.
+        var of: Date?
     }
 
     let file: URL
@@ -95,12 +97,7 @@ import Observation
 
     /// Adds `rows` at the end of `file`, one line each, without reading what is there.
     static func append(_ rows: [some Encodable], to file: URL) {
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
-        var lines = Data()
-        for row in rows {
-            guard let line = try? encoder.encode(row) else { continue }
-            lines.append(line); lines.append(0x0A)
-        }
+        let lines = lines(rows)
         guard !lines.isEmpty else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let handle = try? FileHandle(forWritingTo: file) {
@@ -111,21 +108,34 @@ import Observation
         }
     }
 
-    /// Forgets every count: the files first, then what is in memory, so a failed delete changes
-    /// nothing in memory and says so.
+    /// `rows` as JSONL, ISO dates.
+    static func lines(_ rows: [some Encodable]) -> Data {
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        var lines = Data()
+        for row in rows {
+            guard let line = try? encoder.encode(row) else { continue }
+            lines.append(line); lines.append(0x0A)
+        }
+        return lines
+    }
+
+    /// Forgets every count, file by file: each file's rows leave memory once the file is gone, so a delete that
+    /// fails partway leaves memory matching the disk, and says so.
     func reset() throws {
-        if !preview {
-            for file in [file, dictationsFile, actionsFile] where FileManager.default.fileExists(atPath: file.path) {
-                try FileManager.default.removeItem(at: file)
+        try forget(file) {
+            withMutation(keyPath: \.events) {
+                loadedEvents = []
+                deferredFile = nil
+                deferredEvents = []
             }
         }
-        withMutation(keyPath: \.events) {
-            loadedEvents = []
-            deferredFile = nil
-            deferredEvents = []
-        }
-        withMutation(keyPath: \.dictations) { loadedDictations = [] }
-        withMutation(keyPath: \.actions) { loadedActions = [] }
+        try forget(dictationsFile) { withMutation(keyPath: \.dictations) { loadedDictations = [] } }
+        try forget(actionsFile) { withMutation(keyPath: \.actions) { loadedActions = [] } }
+    }
+
+    private func forget(_ file: URL, _ clear: () -> Void) throws {
+        if !preview, FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+        clear()
     }
 
     static func load(_ file: URL) -> [Event] { load(file, as: Event.self) }

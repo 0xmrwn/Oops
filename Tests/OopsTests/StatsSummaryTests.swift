@@ -150,4 +150,34 @@ import Testing
         #expect(earliest(first.map(\.date)) < earliest(Stats.sampleActions(now: now).map(\.date)))
         #expect(Set(Stats.sampleActions(now: now).compactMap(\.place)).isSubset(of: [.up, .right, .down, .left]))
     }
+
+    @Test func `an undo counts against the range of the use it undoes`() {
+        let before = ago(40), inside = ago(3)
+        let events = [Stats.Event(date: before, outcome: .fixed, words: 10, fixes: 1, model: "Haiku"),
+                      Stats.Event(date: ago(2), outcome: .reverted, model: "Haiku", of: before),
+                      Stats.Event(date: inside, outcome: .fixed, words: 10, fixes: 1, model: "Haiku")]
+        let month = summary(events, range: .month)
+        #expect(month.undoneShare == 0)
+        #expect(month.models.first?.undone == 0)
+        #expect(summary(events, range: .all).undoneShare == 0.5)
+        let applied = Stats.ActionRun(date: before, outcome: .applied, actionID: UUID(), name: "Polish", model: "Haiku")
+        let kept = Stats.ActionRun(date: inside, outcome: .applied, actionID: applied.actionID, name: "Polish", model: "Haiku")
+        let runs = summary([], [], [applied, applied.restored(at: ago(2)), kept], range: .month)
+        #expect(runs.keptShare == 1)
+        let old = Stats.Event(date: ago(2), outcome: .reverted)
+        #expect(summary([events[2], old], range: .month).undoneShare == 1, "a revert from before the link counts at its own date")
+    }
+
+    @Test func `rows are keyed by action, typed ones together, and the longest dictation was timed`() {
+        let one = UUID(), two = UUID()
+        let result = summary([], [Stats.Dictation(date: ago(1), outcome: .written, words: 400)], [
+            Stats.ActionRun(date: ago(1), outcome: .applied, actionID: one, name: "Polish"),
+            Stats.ActionRun(date: ago(1), outcome: .applied, actionID: two, name: "Polish"),
+            Stats.ActionRun(date: ago(1), outcome: .applied, name: ""),
+            Stats.ActionRun(date: ago(1), outcome: .applied, name: ""),
+        ])
+        #expect(Set(result.actionRows.map(\.id)) == [one.uuidString, two.uuidString, "typed"])
+        #expect(result.actionRows.first?.name == "Typed" && result.actionRows.first?.runs == 2)
+        #expect(result.longestDictation == nil)
+    }
 }
