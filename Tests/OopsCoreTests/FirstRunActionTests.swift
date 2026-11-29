@@ -24,7 +24,7 @@ final class FirstRunActionTests: XCTestCase {
     func testWithoutShortenTheActionOnDownElseTheFirstOnAnArrow() {
         var library = starters
         library.remove(shorten.id)
-        XCTAssertEqual(library.firstRunAction?.name, "Sharpen prompt", "nothing on ↓: the first on an arrow")
+        XCTAssertEqual(library.firstRunAction?.name, "Polish", "nothing on ↓: the first on an arrow")
         let tone = library.actions.first { $0.name == "Tone" }!
         library.move(tone.id, to: .down)
         XCTAssertEqual(library.firstRunAction?.name, "Tone")

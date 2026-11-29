@@ -150,7 +150,7 @@ import Testing
     @Test func `the first ring is announced only while it is the one showing`() throws {
         let fixture = try Fixture()
         fixture.wheel.shortcut()
-        #expect(fixture.wheel.openingAnnouncement()?.hasPrefix("Actions. Up: Sharpen prompt.") == true)
+        #expect(fixture.wheel.openingAnnouncement()?.hasPrefix("Actions. Up: Polish.") == true)
         fixture.wheel.frame.choose(.right)
         guard case .choices = fixture.wheel.wheel.level else { Issue.record("expected Translate's ring"); return }
         #expect(fixture.wheel.openingAnnouncement() == nil, "a ring entered early says itself when it blooms")

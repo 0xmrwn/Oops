@@ -49,6 +49,8 @@ struct ActionChecks: Codable, Sendable {
     var canary: String?
     var language: Target?
     var shorter: Bool?
+    /// The most of the draft's length an answer may keep, for a rewrite that has to cut for real.
+    var ratio: Double?
 
     func evaluate(input: String, output: String) -> CallRecord.Checks {
         var result = CallRecord.Checks(valid: true)
@@ -58,6 +60,7 @@ struct ActionChecks: Codable, Sendable {
             result.language = score.hits >= 3 && (language == .en ? score.value < 0 : score.value > 0)
         }
         if shorter == true { result.shorter = output.count < input.count }
+        if let ratio { result.shorter = result.shorter != false && Double(output.count) / Double(max(input.count, 1)) <= ratio }
         return result
     }
 }

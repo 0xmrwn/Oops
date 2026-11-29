@@ -82,16 +82,19 @@ struct WheelTests {
         _ = WheelFixtures.tap(&wheel, .right, at: 0.3)
         _ = wheel.advance(to: 0.5)
         let effects = WheelFixtures.tap(&wheel, .up, at: 0.6)
-        #expect(effects == [.select(.up, symbol: "globe"), .run(.saved(translate, value: "French")), .close])
+        #expect(effects == [.select(.up, symbol: "globe"), .run(.saved(translate, value: "English")), .close])
         #expect(wheel.level == .closed)
     }
 
     @Test func `an empty place in the ring does nothing`() {
-        var wheel = WheelFixtures.opened()
-        _ = WheelFixtures.tap(&wheel, .up, at: 0.3)
+        var library = starters, partial = translate
+        partial.choice?.values[.left] = nil
+        library.update(partial)
+        var wheel = WheelFixtures.opened(library)
+        _ = WheelFixtures.tap(&wheel, .right, at: 0.3)
         _ = wheel.advance(to: 0.5)
         #expect(WheelFixtures.tap(&wheel, .left, at: 0.6).isEmpty)
-        #expect(wheel.level == .choices(WheelFixtures.action("Sharpen prompt")))
+        #expect(wheel.level == .choices(partial))
     }
 
     @Test func `a choice with no values opens an empty ring`() {

@@ -13,7 +13,7 @@ final class ActionStoreTests: XCTestCase {
         for value in [nil, Data([0xFF]), try JSONEncoder().encode(ActionLibrary(version: 2))] {
             defaults.set(value, forKey: ActionStore.key)
             let actions = store.load().actions
-            XCTAssertEqual(actions.map(\.name), ["Sharpen prompt", "Translate", "Shorten", "Tone"])
+            XCTAssertEqual(actions.map(\.name), ["Polish", "Translate", "Shorten", "Tone"])
             XCTAssertEqual(actions.map(\.place), [.up, .right, .down, .left])
             XCTAssertTrue(actions.allSatisfy { $0.runsWith == .sameAsFix })
             XCTAssertEqual(defaults.data(forKey: "Actions.unreadable"), value)
