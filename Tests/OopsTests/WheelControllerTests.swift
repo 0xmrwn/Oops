@@ -46,6 +46,8 @@ import Testing
         #expect(fixture.drop.claim(.fix, busy: { false }) { AnyView(EmptyView()) })
     }
 
+    // These watch a run or turn typing off through hooks only a Debug build has; the release-build tests compile without them.
+    #if DEBUG
     @Test func `an edit in Settings is what the next opening offers`() throws {
         let fixture = try Fixture()
         let shorten = try #require(ActionLibrary.starters.action(at: .down))
@@ -104,6 +106,7 @@ import Testing
         #expect(arrow(true, []), "a bare arrow is still the wheel's")
         #expect(fixture.wheel.wheel.gesture.pointed == .down)
     }
+    #endif
 
     @Test func `typing turns the centre into a field and holds the keys meanwhile`() throws {
         let fixture = try Fixture(tapped: true)
@@ -119,6 +122,7 @@ import Testing
         #expect(!fixture.wheel.isOpen)
     }
 
+    #if DEBUG
     @Test func `where the centre can't type a letter is taken and does nothing`() throws {
         let fixture = try Fixture(tapped: true)
         fixture.wheel.typingOff = true
@@ -132,6 +136,7 @@ import Testing
         #expect(keys.mode == .wheel)
         #expect(fixture.wheel.openingAnnouncement()?.hasSuffix("Tone.") == true, "the announcement offers no typing")
     }
+    #endif
 
     @Test func `a click elsewhere keeps the focus it chose`() {
         #expect(WheelFieldState.refocuses(shown: true, clickedAway: false), "Escape gives the field its focus back")
