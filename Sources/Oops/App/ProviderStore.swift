@@ -17,7 +17,7 @@ import OopsCore
     /// One sentence when a saved choice had to change (a model disappeared, an effort is unsupported).
     private(set) var notice: String?
     private(set) var claudeAccount: ClaudeCode.Account?
-    /// Whether a ChatGPT sign-in is on record (signed in, or needing to sign in again), as read from this Mac's
+    /// Whether a ChatGPT sign-in is on record (signed in, or needing to sign in again), as read from the
     /// Keychain and profile; nil until read.
     private(set) var chatGPTOnRecord: Bool?
     /// The OpenAI provider with a key, noted where keys change, so drawing reads no Keychain.
@@ -91,7 +91,7 @@ import OopsCore
             active?.cancel()
             if active != nil { correctionChanged() }
         }
-        guard !preview else { return }
+        guard !preview, !features.held else { return }
         let encoder = JSONEncoder()
         defaults.set(try? encoder.encode(providers), forKey: "providers")
         defaults.set(try? encoder.encode(selection), forKey: "modelSelection")

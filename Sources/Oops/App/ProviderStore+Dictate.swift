@@ -19,14 +19,20 @@ import OopsCore
     @ObservationIgnored fileprivate var probing: Set<String> = []
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored let preview: Bool
+    /// A launch argument set a provider or model key for this run, as a test launch does: what it set is used, but
+    /// nothing of providers or models is saved, so the real settings, shared with the installed Oops, keep theirs.
+    @ObservationIgnored let held: Bool
 
     static let answersKey = "modelCapabilityAnswers"
     static let cleanupKey = "cleanupSelection"
+    static let savedKeys: Set = ["providers", ModelFeature.fix.preferenceKey, "providerCatalogs",
+                                 ModelFeature.dictate.preferenceKey, answersKey, cleanupKey]
     static let modelsDevDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("oops/ModelsDev", isDirectory: true)
 
     init(defaults: UserDefaults, preview: Bool, client: ModelsDevClient = ModelsDevClient(directory: modelsDevDirectory)) {
         self.defaults = defaults; self.preview = preview; self.client = client
+        held = !Self.savedKeys.isDisjoint(with: defaults.volatileDomain(forName: UserDefaults.argumentDomain).keys)
         guard !preview else { return }
         let decoder = JSONDecoder()
         if let data = defaults.data(forKey: ModelFeature.dictate.preferenceKey),
@@ -37,7 +43,7 @@ import OopsCore
     }
 
     fileprivate func save() {
-        guard !preview else { return }
+        guard !preview, !held else { return }
         let encoder = JSONEncoder()
         defaults.set(try? encoder.encode(dictate), forKey: ModelFeature.dictate.preferenceKey)
         defaults.set(try? encoder.encode(answers), forKey: Self.answersKey)
