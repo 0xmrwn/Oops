@@ -38,6 +38,6 @@ Every change reaches `main` through a pull request, squash-merged once CI passes
 - Match the surrounding code: its density, naming and comment style. Comments say why, not what.
 - The product is called Oops. `CHANGELOG.md` is written by hand for people using the app.
 - Debug-only code goes through `DebugFlags` or `#if DEBUG`, so release builds carry none of it.
-- A development build shares the installed Oops's settings; `CFFIXED_USER_HOME` doesn't move them. A test launch that needs its own providers, models or shortcuts passes them as launch arguments (`-providers '<hex of the JSON>'`, `-modelSelection`, `-Shortcut.correct`): Oops uses them for that run and saves none of them.
+- A development build shares the installed Oops's settings; `CFFIXED_USER_HOME` doesn't move them. A test launch that needs its own providers, models or shortcuts passes them as launch arguments (`-providers '<hex of the JSON>'`, `-modelSelection`, `-Shortcut.correct`): Oops uses them for that run, and saves neither them nor any provider, model, API key or shortcut change made during it.
 
 A change is done when `just check` passes and, if it changes what the app does, it has been seen working in the app (an e2e scenario or a run).

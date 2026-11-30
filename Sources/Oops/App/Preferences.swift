@@ -261,4 +261,6 @@ enum KeyStore {
         } else if result != errSecSuccess { throw CorrectionError.message("Could not update the API key in Keychain.") }
     }
     static func remove(account: String) { SecItemDelete(query(account) as CFDictionary) }
+    /// Writes the key, or removes it when empty.
+    static func save(_ key: String, account: String) throws { if key.isEmpty { remove(account: account) } else { try write(key, account: account) } }
 }

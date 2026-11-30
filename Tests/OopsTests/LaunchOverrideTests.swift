@@ -37,18 +37,40 @@ import Testing
         #expect(values(suite) != before)
     }
 
-    @Test func `a shortcut argument keeps the saved shortcut, and the others still save`() throws {
+    @Test func `a shortcut argument holds every shortcut for the run`() throws {
         let suite = "oops-launch-overrides-" + UUID().uuidString
         let saved = try #require(UserDefaults(suiteName: suite))
         defer { saved.removePersistentDomain(forName: suite) }
         let real = Shortcut(keyCode: 2, modifiers: Shortcut.hyper), test = Shortcut(keyCode: 3, modifiers: Shortcut.hyper)
-        let dictate = Shortcut(keyCode: 4, modifiers: Shortcut.hyper)
         saved.set(try JSONEncoder().encode(real), forKey: "Shortcut.correct")
 
+        // Dictate takes Fix's saved chord, which the argument hides: saving it would leave the two clashing.
         let launch = try #require(LaunchDefaults(suite: suite, arguments: ["Shortcut.correct": JSONEncoder().encode(test)]))
-        ShortcutSettings.persist([.correct: test, .dictate: dictate], off: [], in: launch)
+        ShortcutSettings.persist([.correct: test, .dictate: real], off: [.correct], in: launch)
         #expect(shortcut("Shortcut.correct", in: saved) == real)
-        #expect(shortcut("Shortcut.dictate", in: saved) == dictate)
+        #expect(saved.object(forKey: "Shortcut.correct.off") == nil)
+        #expect(saved.object(forKey: "Shortcut.dictate") == nil)
+
+        ShortcutSettings.persist([.correct: test, .dictate: real], off: [], in: saved)
+        #expect(shortcut("Shortcut.dictate", in: saved) == real)
+    }
+
+    @Test func `a held run keeps key edits in memory`() throws {
+        let suite = "oops-launch-overrides-" + UUID().uuidString
+        let saved = try #require(UserDefaults(suiteName: suite))
+        defer { saved.removePersistentDomain(forName: suite) }
+        saved.set(try JSONEncoder().encode([bench]), forKey: "providers")
+        saved.set(try JSONEncoder().encode(ModelSelection()), forKey: "modelSelection")
+        let choice = ModelSelection.Choice(providerID: bench.id, modelID: "qwen")
+        let launch = try #require(LaunchDefaults(suite: suite, arguments: ["modelSelection": JSONEncoder().encode(ModelSelection(choice: choice))]))
+        var writes: [String] = []
+        let run = ProviderStore(chatGPT: ChatGPTAuth(store: NoChatGPTCredentials(), openBrowser: { _ in }), preview: false, defaults: launch,
+                                writeKey: { _, account in writes.append(account) }, readKey: { _ in "saved" })
+        try run.updateAPI(bench.id, name: bench.name, endpoint: bench.baseURL ?? "", key: "for this run", models: [])
+        #expect(run.savedKey(bench.id) == "for this run")
+        run.remove(bench.id)
+        #expect(!run.hasKey(bench.id))
+        #expect(writes.isEmpty)
     }
 
     private func shortcut(_ key: String, in defaults: UserDefaults) -> Shortcut? {

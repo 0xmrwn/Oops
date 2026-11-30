@@ -17,7 +17,7 @@ import OopsCore
     /// One sentence when a saved choice had to change (a model disappeared, an effort is unsupported).
     private(set) var notice: String?
     private(set) var claudeAccount: ClaudeCode.Account?
-    /// Whether a ChatGPT sign-in is on record (signed in, or needing to sign in again), as read from the
+    /// Whether a ChatGPT sign-in is on record (signed in, or needing to sign in again), as read from this Mac's
     /// Keychain and profile; nil until read.
     private(set) var chatGPTOnRecord: Bool?
     /// The OpenAI provider with a key, noted where keys change, so drawing reads no Keychain.
@@ -57,10 +57,10 @@ import OopsCore
         .appendingPathComponent("oops/ClaudeCode", isDirectory: true)
 
     init(chatGPT: ChatGPTAuth, preview: Bool, defaults: UserDefaults = .standard,
-         writeKey: @escaping (String, String) throws -> Void = { try KeyStore.write($0, account: $1) },
+         writeKey: @escaping (String, String) throws -> Void = { try KeyStore.save($0, account: $1) },
          readKey: @escaping (String) -> String = { KeyStore.read(account: $0) },
          makeBackend: ((Provider, ModelSelection.Choice, ModelSelection.Settings) throws -> any CorrectionBackend)? = nil) {
-        self.defaults = defaults; self.writeKey = writeKey; self.readKey = readKey
+        self.defaults = defaults; (self.writeKey, self.readKey) = HeldKeys.wrap(writeKey, readKey, in: defaults)
         self.makeBackend = makeBackend
         self.chatGPT = chatGPT
         self.preview = preview
@@ -206,7 +206,7 @@ import OopsCore
     func updateAPI(_ id: String, name: String, endpoint: String, key: String?, models: [CatalogModel]) throws {
         guard provider(id) != nil else { return }
         if let key, !preview, key != readKey(id) {
-            if key.isEmpty { KeyStore.remove(account: id) } else { try writeKey(key, id) }
+            try writeKey(key, id)
             keyRevision += 1
             correctionKeyRevisions[id, default: 0] += 1
             noteOpenAIKey()
@@ -220,7 +220,7 @@ import OopsCore
 
     func remove(_ id: String) {
         guard let provider = provider(id), provider.kind != .chatGPT else { return }
-        if case .api = provider.kind, !preview { KeyStore.remove(account: id) }
+        if case .api = provider.kind, !preview { try? writeKey("", id) }
         if openProvider == id { openProvider = nil }
         providers.removeAll { $0.id == id }
         catalogs[id] = nil; health[id] = nil
