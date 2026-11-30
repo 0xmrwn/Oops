@@ -108,10 +108,10 @@ struct Shortcut: Codable, Equatable {
         // blocks a chord again.
         for retired in ["restore", "pasteLast"] { UserDefaults.standard.removeObject(forKey: "Shortcut." + retired) }
         for action in Action.allCases {
-            if let data = UserDefaults.standard.data(forKey: key(action)), let shortcut = try? JSONDecoder().decode(Shortcut.self, from: data) {
+            if let data = UserDefaults.standard.data(forKey: Self.key(action)), let shortcut = try? JSONDecoder().decode(Shortcut.self, from: data) {
                 custom[action] = shortcut
             }
-            if UserDefaults.standard.bool(forKey: key(action) + ".off") { off.insert(action) }
+            if UserDefaults.standard.bool(forKey: Self.key(action) + ".off") { off.insert(action) }
         }
     }
 
@@ -183,16 +183,21 @@ struct Shortcut: Codable, Equatable {
     func pause() { hotkeys?.suspend() }
     func resume() { try? hotkeys?.register() }
 
-    private func persist() {
+    private func persist() { Self.persist(custom, off: off, in: .standard) }
+
+    /// A launch argument for any shortcut, as a test launch passes, holds them all for this run: saving only the others
+    /// could leave the saved set clashing with a chord the argument hides.
+    static func persist(_ custom: [Action: Shortcut], off: Set<Action>, in defaults: UserDefaults) {
+        guard !defaults.volatileDomain(forName: UserDefaults.argumentDomain).keys.contains(where: { $0.hasPrefix("Shortcut.") }) else { return }
         for action in Action.allCases {
             if let shortcut = custom[action], let data = try? JSONEncoder().encode(shortcut) {
-                UserDefaults.standard.set(data, forKey: key(action))
-            } else { UserDefaults.standard.removeObject(forKey: key(action)) }
-            if off.contains(action) { UserDefaults.standard.set(true, forKey: key(action) + ".off") }
-            else { UserDefaults.standard.removeObject(forKey: key(action) + ".off") }
+                defaults.set(data, forKey: key(action))
+            } else { defaults.removeObject(forKey: key(action)) }
+            if off.contains(action) { defaults.set(true, forKey: key(action) + ".off") }
+            else { defaults.removeObject(forKey: key(action) + ".off") }
         }
     }
-    private func key(_ action: Action) -> String { "Shortcut." + action.rawValue }
+    private static func key(_ action: Action) -> String { "Shortcut." + action.rawValue }
 }
 
 /// Bounded input gate only during the final selection/paste/readback, not inference.
