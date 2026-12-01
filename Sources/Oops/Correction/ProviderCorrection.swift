@@ -13,7 +13,7 @@ import OopsCore
     }
 
     private weak var store: ProviderStore?
-    private let revision: Int
+    let revision: Int
     let model: DebugAttempt.Model?
     let modelName: String?
     let promptVersion: String

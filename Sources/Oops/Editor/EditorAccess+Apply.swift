@@ -44,7 +44,7 @@ extension EditorAccess {
         // reads the same). Where the editor won't copy, or the reading differs otherwise, the correction moves onto
         // the reading when nothing it changes differs (a reordered mention).
         var ordered = false
-        if let current, let selection, !transaction.canApply(value: current, selection: selection), selection == transaction.selection {
+        if !transaction.isIncremental, let current, let selection, !transaction.canApply(value: current, selection: selection), selection == transaction.selection {
             if Self.displayOrdered(current, transaction.before, snapshot) {
                 do {
                     guard try copyHolds(transaction.before, around: transaction.range, in: snapshot, restore: transaction.selection,
@@ -88,11 +88,11 @@ extension EditorAccess {
                  protected: () -> Bool, rewriting span: NSRange? = nil) throws -> EditorSnapshot {
         if sameText(before, after) { return snapshot }
         let keepsTokens = span == nil
-        let edits = span.map { span in
+        let edits = try span.map { span in
             let replaced = NSRange(location: span.location, length: span.length + after.utf16.count - before.utf16.count)
             return [TextChange(location: span.location, original: (before as NSString).substring(with: span),
                                replacement: (after as NSString).substring(with: replaced))]
-        } ?? TextEdits.between(before, after)
+        } ?? (snapshot.transaction.isIncremental ? snapshot.transaction.incrementalEdits(from: before, to: after) : TextEdits.between(before, after))
         guard !edits.contains(where: { keepsTokens && Self.containsMentionOrCode($0.original) || $0.original.contains("\u{FFFC}") }) else {
             throw CorrectionError.message("The edited span crosses code, a mention or an attachment. Select a smaller text span to preserve it.")
         }
@@ -124,7 +124,7 @@ extension EditorAccess {
                 // The text is the draft before this span again, with the confirmed spans in it.
                 guard done > 0 else { throw undone }
                 throw PartialReplacement(applied: draft, done: done, total: edits.count, snapshot: snapshot)
-            } catch is EditorKeptSelection where done == 0 && (initial?.length ?? 0) > 0 {
+            } catch is EditorKeptSelection where done == 0 && !snapshot.transaction.isIncremental && (initial?.length ?? 0) > 0 {
                 // The editor still holds the person's own selection: replace it whole instead.
                 return try replaceSelection(snapshot, initial!, from: before, to: after, clipboard: clipboard, protected: protected,
                                             keepsTokens: keepsTokens)

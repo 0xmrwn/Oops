@@ -71,6 +71,7 @@ extension CorrectionSession {
                         : try await self.editor.replace(snapshot, from: from, to: to, caret: Self.caret(after: toggle, in: snapshot),
                                                         clipboard: clipboard, protected: protected)
                 }) != nil, generation == id else { return }
+                forgetChecked()
                 remember(.init(snapshot: snapshot, attempt: record.attempt, toggle: toggle.toggled(), model: record.model, fixedAt: record.fixedAt))
                 capsule.model.canRevert = !restoring
                 if restoring { DebugLog.recordRevert(of: record.attempt) } else { DebugLog.recordReapply(of: record.attempt) }

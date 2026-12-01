@@ -207,6 +207,49 @@ SCENARIOS += [
             )
         ],
     ),
+    dict(
+        name="incremental-fix",
+        text="Save teh draft.",
+        stub={"answer": "Save the draft."},
+        outcome="fixed",
+        final="Save the draft.",
+        then=[
+            dict(
+                append=" Send teh file.",
+                input=" Send teh file.",
+                stub={"answer": " Send the file."},
+                expect="attempt",
+                outcome="fixed",
+                text="Save the draft. Send the file.",
+            ),
+            dict(expect="revert", text="Save the draft. Send teh file."),
+            dict(expect="reapply", text="Save the draft. Send the file."),
+        ],
+    ),
+    dict(
+        name="incremental-clear",
+        text="A complete thought.",
+        stub={},
+        outcome="clear",
+        final="A complete thought.",
+        then=[
+            dict(
+                append=" Another one.",
+                input=" Another one.",
+                expect="attempt",
+                outcome="clear",
+                text="A complete thought. Another one.",
+            ),
+            dict(
+                append=" Fix tihs.",
+                input=" Fix tihs.",
+                stub={"answer": " Fix this."},
+                expect="attempt",
+                outcome="fixed",
+                text="A complete thought. Another one. Fix this.",
+            ),
+        ],
+    ),
     # Another field in the same window holding the very text the correction left: corrected, not restored.
     dict(
         name="toggle:other-field",
@@ -437,7 +480,16 @@ SCENARIOS += INSERTS + [
 
 # The editors fixtures/e2e/web.html offers, and the cases each runs, by native scenario name.
 WEB_EDITORS = ["contenteditable", "textarea", "document", "design"]
-WEB_CASES = ["fix-draft", "fix-selection", "multiline-unicode", "restore", "mention-between-fixes", "draft-changed"]
+WEB_CASES = [
+    "fix-draft",
+    "fix-selection",
+    "multiline-unicode",
+    "restore",
+    "mention-between-fixes",
+    "draft-changed",
+    "incremental-fix",
+    "incremental-clear",
+]
 WEB_HOSTS = ["webkit", "chrome", "zen"]
 SCENARIOS += [
     dict(

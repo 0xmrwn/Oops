@@ -157,12 +157,14 @@ public enum CorrectionPolicy {
 }
 
 public struct TextTransaction: Equatable, Sendable {
+    public static let sourceLimit = 16_000
+
     public let before: String
     public let range: NSRange
     public let source: String
     public let selection: NSRange
 
-    public init(value: String, selection: NSRange, selectedText: String? = nil, maximumSourceLength: Int = 16_000) throws {
+    public init(value: String, selection: NSRange, selectedText: String? = nil, maximumSourceLength: Int = Self.sourceLimit) throws {
         guard selection.location >= 0, selection.length >= 0,
               selection.location <= value.utf16.count, selection.length <= value.utf16.count - selection.location,
               let swiftRange = Range(selection, in: value),
@@ -180,10 +182,24 @@ public struct TextTransaction: Equatable, Sendable {
         guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw CorrectionError.failure(.empty, "There’s no text to correct.")
         }
+        try checkSourceLength(maximumSourceLength)
+    }
+
+    public func checkSourceLength(_ maximumSourceLength: Int = Self.sourceLimit) throws {
         guard source.utf16.count <= maximumSourceLength else {
             throw CorrectionError.failure(.tooLong, "Oops corrects up to \(maximumSourceLength.formatted()) characters at once. Select a part of this draft.")
         }
     }
+
+    private init(before: String, selection: NSRange, range: NSRange, source: String) {
+        self.before = before; self.selection = selection; self.range = range; self.source = source
+    }
+
+    func scoped(toTailFrom cut: String.Index) -> Self {
+        Self(before: before, selection: selection, range: NSRange(cut..., in: before), source: String(before[cut...]))
+    }
+
+    public var isIncremental: Bool { selection.length == 0 && range.location > 0 }
 
     /// The draft before and after the corrected span.
     public var prefix: String { (before as NSString).substring(to: range.location) }
@@ -201,7 +217,7 @@ public struct TextTransaction: Equatable, Sendable {
         return candidate
     }
     public func canApply(value: String, selection: NSRange) -> Bool {
-        sameDraft(value, before) && selection == self.selection
+        selection == self.selection && (isIncremental ? sameText(value, before) : sameDraft(value, before))
     }
     public func caret(after text: String) -> NSRange {
         NSRange(location: range.location + text.utf16.count, length: 0)

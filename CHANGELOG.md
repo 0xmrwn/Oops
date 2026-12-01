@@ -4,6 +4,8 @@ Written by hand for people using Oops, not from commits: list what someone would
 
 ## 0.4.0 (unreleased)
 
+- Keep writing after a Fix. For five minutes, Fix can recognize an unchanged beginning in the same editor and send just the new text, including the last sentence if you were still writing it. Press Fix again immediately to undo the latest correction.
+
 - Stats now count Dictate and Actions as well as Fix. Settings → General shows mistakes fixed, words dictated and actions run, and the Stats page has a card for each feature, the models and apps you use them with, and when in the week you use Oops. Dictations still in your history from before this update are counted too.
 
 ## 0.3.0

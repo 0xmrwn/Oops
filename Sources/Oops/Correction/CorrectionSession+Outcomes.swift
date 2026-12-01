@@ -14,7 +14,11 @@ extension CorrectionSession {
     }
 
     func finishClear(_ attempt: Attempt) throws {
-        if let snapshot = attempt.snapshot { try attempt.provider.rememberClear(app: snapshot.bundleID, source: snapshot.transaction.source) }
+        if let snapshot = attempt.snapshot {
+            try attempt.provider.checkCurrent()
+            if !snapshot.transaction.isIncremental { try attempt.provider.rememberClear(app: snapshot.bundleID, source: snapshot.transaction.source) }
+            rememberChecked(attempt, snapshot: snapshot, text: snapshot.transaction.before)
+        }
         if let counted = attempt.counted {
             Stats.shared.record(.init(date: .now, outcome: .clear, words: counted.words, seconds: attempt.seconds,
                                       model: counted.model, app: counted.app))
@@ -32,6 +36,7 @@ extension CorrectionSession {
         let appliedAt = Date()
         let diff = WordDiff(before: snapshot.transaction.source, after: corrected)
         let applied = snapshot.transaction.replacement(corrected)
+        rememberChecked(attempt, snapshot: snapshot, text: applied)
         attempt.trace.applied = applied
         attempt.trace.fixes = diff.changes
         attempt.trace.outcome = .fixed

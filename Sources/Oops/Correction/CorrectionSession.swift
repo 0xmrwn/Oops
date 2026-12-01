@@ -31,6 +31,8 @@ import OopsCore
     /// The last correction: the editor that holds it, the attempt it logged, and which text is in the field.
     /// `model` made the fix, at `fixedAt`, so its revert counts against both in the stats.
     struct LastCorrection { var snapshot: EditorSnapshot; let attempt: UUID; var toggle: CorrectionToggle; var model: String?; var fixedAt: Date? }
+    var checkedDraft: CheckedDraft?
+    var checkedExpiry: Task<Void, Never>?
     var lastCorrection: LastCorrection?
     var forgetting: Task<Void, Never>?
     private var recoveryExpiry: Task<Void, Never>?
@@ -45,7 +47,7 @@ import OopsCore
         self.drop = drop
         // The drop's view exists from launch, so the first press builds nothing.
         _ = holdDrop()
-        preferences.providers.correctionChanged = { [weak self] in self?.cancel() }
+        preferences.providers.correctionChanged = { [weak self] in self?.forgetChecked(); self?.cancel() }
     }
 
     /// Takes the drop for Fix, with its view and its buttons in it; false while another feature holds it.
@@ -79,6 +81,7 @@ import OopsCore
         /// A press on the draft Oops just corrected or restored takes it back or puts it back instead:
         /// nothing is asked or logged for it.
         var press = CorrectionToggle.Press.correct
+        var alreadyChecked = false
         var seconds = 0.0
         func checkCurrent(generation: UUID) throws {
             guard generation == id else { throw CancellationError() }
@@ -134,7 +137,7 @@ import OopsCore
                     if attempt.press == .restore { self.revert() } else { self.reapply() }
                     return
                 }
-                if let skip = try self.skip(snapshot, provider: attempt.provider) {
+                if let skip = try self.skip(snapshot, attempt: attempt) {
                     reveal.cancel()
                     // Capture may have woken a Chromium editor to read it: nothing else will turn that off.
                     await self.editor.disableFullAccessibility(for: snapshot)
@@ -162,7 +165,7 @@ import OopsCore
                     try self.finishClear(attempt)
                     return
                 }
-                self.pendingCorrection = corrected
+                self.pendingCorrection = snapshot.transaction.isIncremental ? snapshot.transaction.replacement(corrected) : corrected
                 self.preferences.status = "Correction ready. Checking the draft…"
                 // The editor the swap ended on: the app may have remounted it after an edit.
                 var applied = snapshot, final = corrected
@@ -213,18 +216,27 @@ import OopsCore
     private func capture(_ attempt: Attempt) async throws -> EditorSnapshot {
         try attempt.checkCurrent(generation: generation)
         let started = ContinuousClock.now
-        let snapshot: EditorSnapshot
-        do { snapshot = try await editor.capture() }
+        var snapshot: EditorSnapshot
+        let captureLimit = checkedDraft == nil && lastCorrection == nil ? TextTransaction.sourceLimit : Int.max
+        do { snapshot = try await editor.capture(maximumSourceLength: captureLimit) }
         catch let opaque as OpaqueEditor {
             try attempt.checkCurrent(generation: generation)
             snapshot = try await editor.captureByCopy(opaque)
         }
         attempt.snapshot = snapshot
         do {
-            try afterCapture(attempt, snapshot, started: started)
             attempt.press = await press(on: snapshot)
-            try Task.checkCancellation()
-            guard generation == attempt.id else { throw CancellationError() }
+            if attempt.press == .correct {
+                if let checkedDraft, checkedDraft.matches(snapshot, revision: attempt.provider.revision, promptVersion: attempt.provider.promptVersion) {
+                    attempt.alreadyChecked = sameText(snapshot.transaction.before, checkedDraft.text)
+                    if let scoped = snapshot.transaction.incremental(after: checkedDraft.text, protectedThrough: checkedDraft.protectedThrough) {
+                        snapshot.transaction = scoped
+                    }
+                }
+                if !attempt.alreadyChecked { try snapshot.transaction.checkSourceLength() }
+            }
+            attempt.snapshot = snapshot
+            try afterCapture(attempt, snapshot, started: started)
         } catch { await editor.disableFullAccessibility(for: snapshot); throw error }
         if attempt.press == .correct { keepOriginal(snapshot.transaction.before) }
         return snapshot
@@ -286,10 +298,12 @@ import OopsCore
 
     /// Why no model needs asking, as the drop says it: nothing but code, links, mentions, paths or
     /// emoji; or the same draft found clear last time, by the same model and prompt.
-    private func skip(_ snapshot: EditorSnapshot, provider: ProviderCorrection) throws -> String? {
-        try provider.checkCurrent()
+    private func skip(_ snapshot: EditorSnapshot, attempt: Attempt) throws -> String? {
+        try attempt.provider.checkCurrent()
+        if attempt.alreadyChecked { return "Already clear" }
         if !CorrectionPolicy.hasProse(snapshot.transaction.source) { return "Nothing to fix" }
-        return try provider.isClear(app: snapshot.bundleID, source: snapshot.transaction.source) ? "Already clear" : nil
+        guard !snapshot.transaction.isIncremental else { return nil }
+        return try attempt.provider.isClear(app: snapshot.bundleID, source: snapshot.transaction.source) ? "Already clear" : nil
     }
 
     func cancel() {

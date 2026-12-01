@@ -26,6 +26,9 @@ extension EditorAccess {
         guard let current = self.text(snapshot.element, snapshot.strategy) else {
             throw CorrectionError.message("The draft changed after correction. Revert would overwrite newer work.")
         }
+        if snapshot.transaction.isIncremental, !sameText(current, applied) {
+            throw CorrectionError.message("The draft changed after correction. Revert would overwrite newer work.")
+        }
         if sameDraft(current, applied) {
             return try self.replace(snapshot, from: applied, to: snapshot.transaction.before, caret: snapshot.transaction.selection,
                                     clipboard: clipboard, protected: protected)
