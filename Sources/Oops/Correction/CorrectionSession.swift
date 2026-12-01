@@ -30,7 +30,14 @@ import OopsCore
     var committing = false { didSet { testEditor.canCancel = !committing } }
     /// The last correction: the editor that holds it, the attempt it logged, and which text is in the field.
     /// `model` made the fix, at `fixedAt`, so its revert counts against both in the stats.
-    struct LastCorrection { var snapshot: EditorSnapshot; let attempt: UUID; var toggle: CorrectionToggle; var model: String?; var fixedAt: Date? }
+    struct LastCorrection {
+        var snapshot: EditorSnapshot
+        let attempt: UUID
+        var toggle: CorrectionToggle
+        var model: String?
+        var fixedAt: Date?
+        var checkedBy: CheckedDraft.Configuration?
+    }
     var checkedDraft: CheckedDraft?
     var checkedExpiry: Task<Void, Never>?
     var lastCorrection: LastCorrection?
@@ -47,7 +54,7 @@ import OopsCore
         self.drop = drop
         // The drop's view exists from launch, so the first press builds nothing.
         _ = holdDrop()
-        preferences.providers.correctionChanged = { [weak self] in self?.forgetChecked(); self?.cancel() }
+        preferences.providers.correctionChanged = { [weak self] in self?.setChecked(nil); self?.cancel() }
     }
 
     /// Takes the drop for Fix, with its view and its buttons in it; false while another feature holds it.

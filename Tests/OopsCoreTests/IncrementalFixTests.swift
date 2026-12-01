@@ -58,6 +58,7 @@ struct IncrementalFixTests {
     @Test func `previously protected text stays private across presses`() throws {
         let head = "Accepted. the next phrase"
         let tx = try capture(head + " continues here")
+        #expect(tx.incremental(after: head, protectedThrough: 0)?.source == "the next phrase continues here")
         let cut = "Accepted.".utf16.count
         let scoped = try #require(tx.incremental(after: head, protectedThrough: cut))
         #expect(scoped.range.location >= cut)

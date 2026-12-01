@@ -15,8 +15,8 @@ extension CorrectionSession {
 
     func finishClear(_ attempt: Attempt) throws {
         if let snapshot = attempt.snapshot {
-            try attempt.provider.checkCurrent()
-            if !snapshot.transaction.isIncremental { try attempt.provider.rememberClear(app: snapshot.bundleID, source: snapshot.transaction.source) }
+            // A clear tail is only reusable with this checkpoint. Retire the older whole-source cache entry.
+            try attempt.provider.rememberClear(app: snapshot.bundleID, source: snapshot.transaction.isIncremental ? nil : snapshot.transaction.source)
             rememberChecked(attempt, snapshot: snapshot, text: snapshot.transaction.before)
         }
         if let counted = attempt.counted {
@@ -48,7 +48,7 @@ extension CorrectionSession {
         let revertible = snapshot.strategy != .copy
         remember(revertible ? .init(snapshot: snapshot, attempt: id, toggle: .init(original: snapshot.transaction.before,
                                                                                   applied: applied, date: appliedAt),
-                                                     model: attempt.counted?.model, fixedAt: appliedAt) : nil)
+                                                     model: attempt.counted?.model, fixedAt: appliedAt, checkedBy: checkedDraft?.configuration) : nil)
         if let fixture = attempt.fixture {
             fixture.corrected(before: snapshot.transaction.before, expected: applied, seconds: seconds)
         } else { testEditor.restoreUnavailable() }

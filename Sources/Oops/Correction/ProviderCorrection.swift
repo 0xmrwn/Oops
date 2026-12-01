@@ -79,9 +79,9 @@ import OopsCore
         return store?.lastClear == clearKey(app: app, source: source)
     }
 
-    func rememberClear(app: String?, source: String) throws {
+    func rememberClear(app: String?, source: String?) throws {
         try checkCurrent()
-        store?.lastClear = clearKey(app: app, source: source)
+        store?.lastClear = source.map { clearKey(app: app, source: $0) }
     }
 
     private func clearKey(app: String?, source: String) -> String {

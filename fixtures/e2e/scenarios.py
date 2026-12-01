@@ -224,6 +224,14 @@ SCENARIOS += [
             ),
             dict(expect="revert", text="Save the draft. Send teh file."),
             dict(expect="reapply", text="Save the draft. Send the file."),
+            dict(
+                append=" Try agian.",
+                input=" Try agian.",
+                stub={"answer": " Try again."},
+                expect="attempt",
+                outcome="fixed",
+                text="Save the draft. Send the file. Try again.",
+            ),
         ],
     ),
     dict(

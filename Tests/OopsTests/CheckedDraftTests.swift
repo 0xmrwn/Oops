@@ -17,7 +17,7 @@ struct CheckedDraftTests {
     @Test func `checked field and request identity`() throws {
         let start = ContinuousClock.now
         let first = try snapshot("This is done.")
-        let record = try #require(CheckedDraft(first, text: first.transaction.before, revision: 1, promptVersion: "a", now: start))
+        let record = try #require(CheckedDraft(first, captured: first.transaction.before, text: first.transaction.before, revision: 1, promptVersion: "a", now: start))
         var next = try snapshot("This is done. More.")
         #expect(record.matches(next, revision: 1, promptVersion: "a", now: start))
         #expect(!record.matches(next, revision: 2, promptVersion: "a"))
@@ -33,14 +33,20 @@ struct CheckedDraftTests {
         #expect(!record.matches(next, revision: 1, promptVersion: "a"))
     }
 
+    @Test func `rebasing a paste cannot certify text the model never saw`() throws {
+        let captured = try snapshot("Fine. Fix teh typo.")
+        let rebased = try snapshot("Fjne. Fix teh typo.")
+        #expect(CheckedDraft(rebased, captured: captured.transaction.before, text: "Fjne. Fix the typo.", revision: 1, promptVersion: "a") == nil)
+    }
+
     @Test func `uncertain captures cannot seed memory`() throws {
         var field = try snapshot("Already clear.")
         field.transaction = try TextTransaction(value: field.transaction.before, selection: .init(location: 0, length: 7))
-        #expect(CheckedDraft(field, text: "Already clear.", revision: 1, promptVersion: "a") == nil)
+        #expect(CheckedDraft(field, captured: field.transaction.before, text: "Already clear.", revision: 1, promptVersion: "a") == nil)
         for strategy in [CaptureStrategy.copy, .value] {
             field = try snapshot("שלום world.")
             field.strategy = strategy
-            #expect(CheckedDraft(field, text: field.transaction.before, revision: 1, promptVersion: "a") == nil)
+            #expect(CheckedDraft(field, captured: field.transaction.before, text: field.transaction.before, revision: 1, promptVersion: "a") == nil)
         }
     }
 }

@@ -17,7 +17,7 @@ public extension TextTransaction {
         } else {
             // A probe sentence distinguishes a completed ending from an unfinished line or an
             // abbreviation. A continuation within a word (e.g. "1." followed by "25") stays open.
-            let probe = active + (tail.first?.isWhitespace == true || checked.last?.isWhitespace == true ? " Next." : "next.")
+            let probe = Self.sentenceProbe(active) + (tail.first?.isWhitespace == true || checked.last?.isWhitespace == true ? " Next." : "next.")
             let tokenizer = NLTokenizer(unit: .sentence)
             tokenizer.string = probe
             let last = tokenizer.tokenRange(at: probe.index(before: probe.endIndex))
@@ -25,6 +25,21 @@ public extension TextTransaction {
         }
         guard cut > 0, cut <= length, let boundary = Range(NSRange(location: cut, length: 0), in: before) else { return nil }
         return scoped(toTailFrom: boundary.lowerBound)
+    }
+
+    /// Sentence tokenization normally treats a lowercase word after a period as a continuation.
+    /// Prompts often omit that capital. Capitalize just potential starts in the tokenizer's copy,
+    /// keeping its offsets valid for the untouched original. The tokenizer still handles titles.
+    private static func sentenceProbe(_ text: String) -> String {
+        let copy = NSMutableString(string: text)
+        for match in text.matches(of: /[.!?…]["'”’»)]*\s+(\p{Ll})/) {
+            let letter = match.1
+            let capital = letter.uppercased()
+            if capital.utf16.count == letter.utf16.count {
+                copy.replaceCharacters(in: NSRange(letter.startIndex..<letter.endIndex, in: text), with: capital)
+            }
+        }
+        return copy as String
     }
 
     /// Use the same tail boundary in both directions. Diffing whole drafts could match a repeated
