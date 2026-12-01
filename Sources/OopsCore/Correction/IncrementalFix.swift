@@ -7,10 +7,10 @@ public extension TextTransaction {
     func incremental(after checked: String, protectedThrough previousCut: Int) -> TextTransaction? {
         let length = checked.utf16.count
         guard (0...length).contains(previousCut), selection.length == 0, length > 0, before.utf16.count > length, before.utf16.starts(with: checked.utf16),
-              let join = Range(NSRange(location: length, length: 0), in: before),
-              let start = Range(NSRange(location: previousCut, length: 0), in: checked) else { return nil }
-        let tail = before[join.lowerBound...]
-        let active = String(checked[start.lowerBound...])
+              let join = before.characterBoundary(at: length),
+              let start = checked.characterBoundary(at: previousCut) else { return nil }
+        let tail = before[join...]
+        let active = String(checked[start...])
         let cut: Int
         if tail.first?.isNewline == true || checked.last?.isNewline == true {
             cut = length
@@ -23,8 +23,8 @@ public extension TextTransaction {
             let last = tokenizer.tokenRange(at: probe.index(before: probe.endIndex))
             cut = previousCut + min(active.utf16.count, last.lowerBound.utf16Offset(in: probe))
         }
-        guard cut > 0, cut <= length, let boundary = Range(NSRange(location: cut, length: 0), in: before) else { return nil }
-        return scoped(toTailFrom: boundary.lowerBound)
+        guard cut > 0, cut <= length, let boundary = before.characterBoundary(at: cut) else { return nil }
+        return scoped(toTailFrom: boundary)
     }
 
     /// Sentence tokenization normally treats a lowercase word after a period as a continuation.
@@ -48,12 +48,19 @@ public extension TextTransaction {
         let start = range.location
         let prefix = self.prefix.utf16
         guard before.utf16.starts(with: prefix), after.utf16.starts(with: prefix),
-              let left = Range(NSRange(location: start, length: 0), in: before),
-              let right = Range(NSRange(location: start, length: 0), in: after) else {
+              let left = before.characterBoundary(at: start),
+              let right = after.characterBoundary(at: start) else {
             throw CorrectionError.message("The previously checked text changed. Nothing replaced.")
         }
-        return TextEdits.between(String(before[left.lowerBound...]), String(after[right.lowerBound...])).map {
+        return TextEdits.between(String(before[left...]), String(after[right...])).map {
             TextChange(location: start + $0.location, original: $0.original, replacement: $0.replacement)
         }
+    }
+}
+
+private extension String {
+    /// A valid UTF-16 position may still fall inside a newly extended grapheme cluster.
+    func characterBoundary(at offset: Int) -> Index? {
+        Range(NSRange(location: offset, length: 0), in: self)?.lowerBound.samePosition(in: self)
     }
 }
