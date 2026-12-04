@@ -65,4 +65,25 @@ final class RTFEditTests: XCTestCase {
         XCTAssertEqual(RTFEdit.narrowed(TextChange(location: 0, original: "smal", replacement: "small")),
                        TextChange(location: 4, original: "", replacement: "l"))
     }
+
+    func testSplicesKeepControlWordsWhole() throws {
+        let bs = "\\"
+        // Replacing the é that ended `\b` must not glue the next letter onto it.
+        let rtf = "{" + bs + "rtf1" + bs + "ansi {" + bs + "b" + bs + "'e9lan} " + bs + "i" + bs + "'e9t" + bs + "'e9}"
+        let edited = try XCTUnwrap(apply([TextChange(location: 0, original: "élan", replacement: "Elan"),
+                                          TextChange(location: 5, original: "été", replacement: "t")], to: rtf, text: "élan été"))
+        let attributed = try XCTUnwrap(NSAttributedString(rtf: Data(edited.utf8), documentAttributes: nil))
+        XCTAssertEqual(attributed.string, "Elan t")
+        XCTAssertTrue(edited.contains(bs + "b Elan"), edited)
+    }
+
+    func testInsertsBeforeTheFirstCharacter() throws {
+        let rtf = #"{\rtf1\ansi {\b hould} go}"#
+        let edited = try XCTUnwrap(apply([TextChange(location: 0, original: "hould", replacement: "should")], to: rtf, text: "hould go"))
+        XCTAssertEqual(edited, #"{\rtf1\ansi {\b should} go}"#)
+    }
+
+    func testRefusesBytesOutsideSevenBitRTF() {
+        XCTAssertNil(RTFEdit.applying([], to: Data([0x7B, 0x5C, 0x72, 0x74, 0x66, 0x31, 0x20, 0xE9, 0x7D]), text: "\u{E9}"))
+    }
 }

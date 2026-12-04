@@ -9,23 +9,54 @@ public enum RTFEdit {
     /// RTF's visible text isn't exactly `text`, or it holds something a paste would break or flatten: a field
     /// (links), a picture, an object, a footnote or a comment.
     public static func applying(_ changes: [TextChange], to rtf: Data, text: String) -> Data? {
-        guard let source = String(data: rtf, encoding: .utf8) ?? String(data: rtf, encoding: .isoLatin1) else { return nil }
-        var reader = Reader(source)
+        // RTF is 7-bit: a copy with other bytes depends on a code page this edit wouldn't keep.
+        guard rtf.allSatisfy({ $0 < 0x80 }) else { return nil }
+        var reader = Reader(String(decoding: rtf, as: UTF8.self))
         guard let read = reader.read(), sameText(lineFeeds(read.text), lineFeeds(text)) else { return nil }
-        var bytes = Array(source.utf8)
+        var bytes = Array(rtf)
         for change in changes.reversed() {
             let edit = narrowed(change)
             guard NSMaxRange(edit.range) <= read.characters.count else { return nil }
             let removed = read.characters[edit.range.location..<NSMaxRange(edit.range)]
-            // Inserted text goes where the first replaced character was, or straight after the one before it.
-            let at = removed.first?.bytes.lowerBound ?? (edit.location > 0 ? read.characters[edit.location - 1].bytes.upperBound : nil)
-            guard let at else { return nil }
-            for character in removed.reversed() { bytes.removeSubrange(character.bytes) }
-            let uc = removed.first?.uc ?? read.characters[edit.location - 1].uc
-            bytes.insert(contentsOf: escaped(edit.replacement, uc: uc), at: at)
+            // Inserted text goes where the first replaced character was, straight after the one before it, or before the first.
+            let anchor = removed.first ?? (edit.location > 0 ? read.characters[edit.location - 1] : read.characters.first)
+            guard let anchor else { return nil }
+            let at = removed.first == nil && edit.location > 0 ? anchor.bytes.upperBound : anchor.bytes.lowerBound
+            for character in removed.reversed() {
+                bytes.removeSubrange(character.bytes)
+                // Where the inserted text goes is delimited once it's in.
+                if character.bytes.lowerBound != at { delimit(&bytes, at: character.bytes.lowerBound) }
+            }
+            let inserted = escaped(edit.replacement, uc: anchor.uc)
+            bytes.insert(contentsOf: inserted, at: at)
+            let shift = delimit(&bytes, at: at) ? 1 : 0
+            if !inserted.isEmpty { delimit(&bytes, at: at + shift + inserted.count) }
         }
         return Data(bytes)
     }
+
+    /// A control word written right before a letter, digit, hyphen or space would take it in once the character that
+    /// ended it is gone (`\b\'e9lan` losing its é reads `\blan`): a space ends it there, and RTF drops that space.
+    @discardableResult
+    static func delimit(_ bytes: inout [UInt8], at index: Int) -> Bool {
+        guard index > 0, index < bytes.count else { return false }
+        let next = bytes[index]
+        guard (0x30...0x39).contains(next) || isLetter(next) || next == 0x2D || next == 0x20 else { return false }
+        var start = index - 1
+        while start >= 0, (0x30...0x39).contains(bytes[start]) { start -= 1 }
+        if start >= 0, bytes[start] == 0x2D, start < index - 1 { start -= 1 }
+        let letters = start
+        while start >= 0, isLetter(bytes[start]) { start -= 1 }
+        guard start < letters, start >= 0, bytes[start] == 0x5C else { return false }
+        // The backslash must start a control word, not close an escaped one (`\\b` is a backslash and a b).
+        var backslashes = 0
+        while start - backslashes >= 0, bytes[start - backslashes] == 0x5C { backslashes += 1 }
+        guard backslashes % 2 == 1 else { return false }
+        bytes.insert(0x20, at: index)
+        return true
+    }
+
+    private static func isLetter(_ byte: UInt8) -> Bool { (0x61...0x7A).contains(byte) || (0x41...0x5A).contains(byte) }
 
     /// Carriage returns as line feeds, one for one, so offsets hold: editors write paragraph marks either way.
     public static func lineFeeds(_ text: String) -> String {

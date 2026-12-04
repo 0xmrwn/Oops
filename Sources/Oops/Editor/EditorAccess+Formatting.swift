@@ -41,6 +41,7 @@ extension EditorAccess {
         // The RTF's own text is the proof: Word's plain text ends paragraphs with CR LF, and adds one after a span
         // that starts a paragraph.
         let board = NSPasteboard.general
+        try clipboard.requireUntouched()
         guard let copied = try copySelection(clipboard), !copied.isEmpty, let rtf = board.data(forType: .rtf),
               let edited = RTFEdit.applying(changes, to: rtf, text: original) else { throw CopiedFormattingUnusable() }
         try validate()

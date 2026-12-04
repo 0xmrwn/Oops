@@ -63,6 +63,12 @@ final class ClipboardLease: Sendable {
         }
         if !items.isEmpty { board.writeObjects(items) }
     }
+    /// Nobody else wrote to the clipboard since it was saved or Oops last wrote it: an app's copy may then take its place.
+    func requireUntouched() throws {
+        guard pasteboard.changeCount == ownership.withLock({ $0 }) ?? capturedCount else {
+            throw CorrectionError.message("The clipboard changed. Nothing replaced.")
+        }
+    }
     func requireOwnership() throws {
         guard let owned = ownership.withLock({ $0 }), pasteboard.changeCount == owned else {
             throw CorrectionError.message("The clipboard changed before paste. Nothing replaced.")
