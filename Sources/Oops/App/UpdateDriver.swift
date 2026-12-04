@@ -1,4 +1,5 @@
 import Foundation
+import OopsCore
 import Sparkle
 
 /// Sparkle's user interface, as states of `Updates` for About's card instead of Sparkle's windows.
@@ -28,7 +29,7 @@ import Sparkle
     func showUpdateFound(with appcastItem: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
         let release = Updates.Release(
             version: appcastItem.displayVersionString,
-            notes: Self.notes(appcastItem.itemDescription ?? ""),
+            notes: Changelog.notes(appcastItem.itemDescription ?? ""),
             page: appcastItem.isInformationOnlyUpdate ? appcastItem.infoURL : nil
         )
         self.release = release
@@ -40,7 +41,7 @@ import Sparkle
     /// Notes linked rather than embedded in the feed (ours are embedded; kept for a feed that links them).
     func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {
         guard var release, case .available = updates?.state else { return }
-        release.notes = Self.notes(String(decoding: downloadData.data, as: UTF8.self))
+        release.notes = Changelog.notes(String(decoding: downloadData.data, as: UTF8.self))
         self.release = release
         updates?.show(.available(release))
     }
@@ -101,13 +102,5 @@ import Sparkle
 
     private func progress(_ value: Double) {
         if let release { updates?.show(.downloading(release, progress: value)) }
-    }
-
-    /// The release's CHANGELOG.md entries: `script/release_appcast.py` embeds them as Markdown, one `- ` line each.
-    nonisolated static func notes(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("- ") || $0.hasPrefix("* ") }
-            .map { String($0.dropFirst(2)) }
     }
 }
