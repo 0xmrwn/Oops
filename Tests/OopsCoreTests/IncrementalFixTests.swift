@@ -32,6 +32,10 @@ struct IncrementalFixTests {
         #expect(try capture("Ask Dr. Smith today.").incremental(after: "Ask Dr.", protectedThrough: 0) == nil)
         #expect(try capture("List item\nSecond item").incremental(after: "List item", protectedThrough: 0)?.source == "\nSecond item")
         #expect(try capture("This was unfinished").incremental(after: "This was", protectedThrough: 0) == nil)
+        // A mention or Markdown after a period still starts a new sentence.
+        #expect(try capture("The report is private. @alice is writing more").incremental(after: "The report is private. @alice is writing",
+                                                                                         protectedThrough: 0)?.source == "@alice is writing more")
+        #expect(try capture("Done. **new work** here").incremental(after: "Done. **new work**", protectedThrough: 0)?.source == "**new work** here")
     }
 
     @Test func `exact match and selection`() throws {

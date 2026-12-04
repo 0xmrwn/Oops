@@ -28,11 +28,12 @@ public extension TextTransaction {
     }
 
     /// Sentence tokenization normally treats a lowercase word after a period as a continuation.
-    /// Prompts often omit that capital. Capitalize just potential starts in the tokenizer's copy,
+    /// Prompts often omit that capital. Capitalize just potential starts in the tokenizer's copy, after
+    /// any mention or Markdown mark ("@alice", "**new**"),
     /// keeping its offsets valid for the untouched original. The tokenizer still handles titles.
     private static func sentenceProbe(_ text: String) -> String {
         let copy = NSMutableString(string: text)
-        for match in text.matches(of: /[.!?…]["'”’»)]*\s+(\p{Ll})/) {
+        for match in text.matches(of: /[.!?…]["'”’»)]*\s+[@#*_`~\[(]*(\p{Ll})/) {
             let letter = match.1
             let capital = letter.uppercased()
             if capital.utf16.count == letter.utf16.count {

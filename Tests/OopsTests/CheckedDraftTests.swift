@@ -48,5 +48,10 @@ struct CheckedDraftTests {
             field.strategy = strategy
             #expect(CheckedDraft(field, captured: field.transaction.before, text: field.transaction.before, revision: 1, promptVersion: "a") == nil)
         }
+        // A bidi override or a right-to-left script outside the BMP (Adlam) reorders web text too.
+        for text in ["\u{202E}Latin text.", "𞤀𞤢𞤤 world."] {
+            field = try snapshot(text)
+            #expect(CheckedDraft(field, captured: text, text: text, revision: 1, promptVersion: "a") == nil)
+        }
     }
 }
