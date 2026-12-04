@@ -14,7 +14,7 @@ extension EditorAccess {
         // Marked text isn't the person's yet, and pasting under it breaks the composition.
         if composing(element) { return .message(Self.composingMessage) }
         if field.role != kAXTextAreaRole, SensitiveField.isMasked(value) { return .message(Self.secureFieldMessage) }
-        if strategy != .markers, readOnly(element, webContent: webContent) {
+        if strategy != .markers, readOnly(element, webContent: webContent) || webContent && geckoReadOnly(element, role: field.role) {
             return .message("This text is read-only, so there’s no draft to correct. Click into a field you can edit.")
         }
         return nil

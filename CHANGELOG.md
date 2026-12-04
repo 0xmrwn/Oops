@@ -5,6 +5,8 @@ Written by hand for people using Oops, not from commits: list what someone would
 ## 0.4.0 (unreleased)
 
 - Stats now count Dictate and Actions as well as Fix. Settings → General shows mistakes fixed, words dictated and actions run, and the Stats page has a card for each feature, the models and apps you use them with, and when in the week you use Oops. Dictations still in your history from before this update are counted too.
+- In Firefox and Zen, Fix now refuses text you selected in a read-only field, as it does in other browsers, instead of sending it to the model.
+- When an editor in Firefox or Zen won't let Oops check its selection, such as one inside a frame, Fix now says so instead of warning about a hidden empty line.
 
 ## 0.3.0
 

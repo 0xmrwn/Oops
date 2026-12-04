@@ -30,6 +30,36 @@ extension EditorAccess {
         return range
     }
 
+    /// A Gecko text field reports its value settable even when read-only, so its app's Edit menu says
+    /// instead: Cut is off while text is selected in a field that takes no edits.
+    nonisolated func geckoReadOnly(_ element: AXUIElement, role: String) -> Bool {
+        guard role == kAXTextAreaRole || role == kAXTextFieldRole,
+              let selected = attribute(element, kAXSelectedTextAttribute) as? String, !selected.isEmpty,
+              let app = NSRunningApplication(processIdentifier: pid(of: element)), Self.isGecko(app) else { return false }
+        let readOnly = GeckoEditMenu.readOnly(cutEnabled: cutEnabled(app.processIdentifier), selectedLength: selected.utf16.count)
+        if readOnly { Self.captureLog.notice("gecko_read_only cut=off") }
+        return readOnly
+    }
+
+    /// Whether the app's ⌘X menu item is on: nil when its menu bar has none.
+    nonisolated func cutEnabled(_ pid: pid_t) -> Bool? {
+        guard let bar = attribute(AXUIElementCreateApplication(pid), kAXMenuBarAttribute),
+              CFGetTypeID(bar) == AXUIElementGetTypeID() else { return nil }
+        for title in attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            for menu in attribute(title, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                let items = attribute(menu, kAXChildrenAttribute) as? [AXUIElement] ?? []
+                let keys = items.map { item -> (key: String?, modifiers: Int?) in
+                    (attribute(item, kAXMenuItemCmdCharAttribute) as? String,
+                     (attribute(item, kAXMenuItemCmdModifiersAttribute) as? NSNumber)?.intValue)
+                }
+                if let cut = GeckoEditMenu.cutIndex(keys) {
+                    return (attribute(items[cut], kAXEnabledAttribute) as? NSNumber)?.boolValue
+                }
+            }
+        }
+        return nil
+    }
+
     func wakeGecko(_ pid: pid_t) async {
         guard pid != getpid(), AXIsProcessTrusted(), geckoChecked.insert(pid).inserted,
               let app = NSRunningApplication(processIdentifier: pid), Self.isGecko(app) else { return }
