@@ -24,8 +24,9 @@ def sparkle_tools(cache):
 
 
 def release_notes(changelog, version):
-    """The `- ` entries under `## VERSION`; a heading still marked otherwise, like "(unreleased)", is refused."""
-    entries, current, found = [], False, False
+    """The Markdown under `## VERSION`: summary, `### ` groups and `- ` entries; a heading still marked otherwise,
+    like "(unreleased)", is refused. Old installed apps read only the `- ` lines, so entries stay plain bullets."""
+    body, current, found = [], False, False
     for line in changelog.splitlines():
         line = line.strip()
         if line.startswith("## "):
@@ -36,13 +37,23 @@ def release_notes(changelog, version):
                     f"CHANGELOG.md has '## {heading}': rename it '## {version}' before building the release"
                 )
             found = found or current
-        elif current and line.startswith("- "):
-            entries.append(line[2:])
+        elif current and line:
+            # A blank line before each group and after the summary reads well on GitHub.
+            if line.startswith("### ") and body:
+                body.append("")
+            elif line.startswith("- ") and body and not body[-1].startswith(("- ", "### ")):
+                body.append("")
+            body.append(line)
     if not found:
         raise ValueError(f"CHANGELOG.md has no '## {version}' section")
-    if not entries:
+    if not entries(body):
         raise ValueError(f"CHANGELOG.md lists nothing under '## {version}'")
-    return entries
+    return body
+
+
+def entries(notes):
+    """The `- ` entries of release_notes' lines: what the app's update card counts."""
+    return [line[2:] for line in notes if line.startswith("- ")]
 
 
 def write_feed(archive, version, build_number, notes, folder, prefix, tools, run, key_file=None):
@@ -50,7 +61,7 @@ def write_feed(archive, version, build_number, notes, folder, prefix, tools, run
     folder.mkdir()
     name = f"Oops-{version}"
     shutil.copyfile(archive, folder / f"{name}.zip")
-    (folder / f"{name}.md").write_text("".join(f"- {entry}\n" for entry in notes))
+    (folder / f"{name}.md").write_text("".join(f"{line}\n" for line in notes))
     command = [str(tools / "generate_appcast"), "--download-url-prefix", prefix, "--embed-release-notes"]
     # One item, no deltas: each release's feed replaces the last at the same `latest` URL.
     command += ["--maximum-deltas", "0", "--maximum-versions", "1"]
@@ -81,7 +92,7 @@ def check_feed(folder, version, build_number, notes, prefix):
     description = item.find("description")
     if description is None or description.get(f"{SPARKLE}format") != "markdown":
         raise ValueError("appcast.xml should embed the release notes as Markdown")
-    if any(entry not in (description.text or "") for entry in notes):
+    if any(entry not in (description.text or "") for entry in entries(notes)):
         raise ValueError("appcast.xml release notes differ from CHANGELOG.md")
     if "<!-- sparkle-signatures:" not in appcast.read_text():
         raise ValueError("appcast.xml is not signed (SURequireSignedFeed)")
@@ -90,7 +101,7 @@ def check_feed(folder, version, build_number, notes, prefix):
         "archive": str(archive),
         "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
         "url": prefix + name,
-        "notes": len(notes),
+        "notes": len(entries(notes)),
     }
 
 

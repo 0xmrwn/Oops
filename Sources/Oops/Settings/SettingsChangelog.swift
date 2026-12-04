@@ -2,13 +2,13 @@ import AppKit
 import OopsCore
 import SwiftUI
 
-/// CHANGELOG.md from the app bundle: `## version` headings, `- ` entries. The newest release is
-/// open; older ones are one row each until clicked. Launch-only aid: `-SettingsPreviewChangelog
-/// <path>` reads another file.
+/// CHANGELOG.md from the app bundle: `## version` headings, each with a summary and `### ` groups. The
+/// newest release is open; older ones are one row each until clicked. Launch-only aid:
+/// `-SettingsPreviewChangelog <path>` reads another file.
 struct ChangelogPage: View {
     private struct Release: Identifiable {
         let id: String
-        var entries: [String]
+        let notes: ChangelogNotes
         /// The heading's first word: "0.1.0" in "0.1.0 (unreleased)".
         var version: String { String(id.split(separator: " ").first ?? "") }
     }
@@ -17,12 +17,7 @@ struct ChangelogPage: View {
     private static let releases: [Release] = {
         let url = DebugFlags.changelog ?? Bundle.main.url(forResource: "CHANGELOG", withExtension: "md")
         guard let url, let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-        var releases: [Release] = []
-        for line in text.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
-            if line.hasPrefix("## ") { releases.append(Release(id: String(line.dropFirst(3)), entries: [])) }
-            else if line.hasPrefix("- "), !releases.isEmpty { releases[releases.count - 1].entries.append(String(line.dropFirst(2))) }
-        }
-        return releases
+        return Changelog.releases(text).map { Release(id: $0.heading, notes: $0.notes) }
     }()
     private static let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
 
@@ -31,7 +26,7 @@ struct ChangelogPage: View {
         guard let pending = Updates.shared.pending, !Self.releases.contains(where: { $0.version == pending.version }) else {
             return Self.releases
         }
-        return [Release(id: pending.version, entries: pending.notes)] + Self.releases
+        return [Release(id: pending.version, notes: pending.notes)] + Self.releases
     }
 
     var body: some View {
@@ -51,11 +46,17 @@ struct ChangelogPage: View {
                         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                     }
                     if expanded {
-                        ForEach(release.entries, id: \.self) { entry in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("•").secondaryText().accessibilityHidden(true)
-                                Text((try? AttributedString(markdown: entry)) ?? AttributedString(entry))
-                                    .fixedSize(horizontal: false, vertical: true)
+                        if let summary = release.notes.summary { Text(summary).secondaryText() }
+                        ForEach(Array(release.notes.groups.enumerated()), id: \.offset) { _, group in
+                            if let title = group.title {
+                                Text(title).font(.subheadline.weight(.semibold)).secondaryText()
+                            }
+                            ForEach(group.entries, id: \.self) { entry in
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text("•").secondaryText().accessibilityHidden(true)
+                                    Text((try? AttributedString(markdown: entry)) ?? AttributedString(entry))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                         }
                     }

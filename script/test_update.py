@@ -23,14 +23,15 @@ import time
 from pathlib import Path
 
 from release import CACHE, ROOT, compile_release, run
-from release_appcast import release_notes, sparkle_tools, write_feed
+from release_appcast import entries, release_notes, sparkle_tools, write_feed
 from release_bundle import assemble
 from release_signing import sign, validate_identity
 
 IDENTIFIER = "dev.0xmrwn.oops.update-test"
 OLD, NEW = ("0.1.0", "1"), ("0.1.1", "2")
 CHANGELOG = (
-    "## 0.1.1\n\n- Updates arrive in Settings → About.\n- The update test's second note.\n\n## 0.1.0\n\n- First.\n"
+    "## 0.1.1\n\nThe update test's release.\n\n### Added\n\n- Updates arrive in Settings → About.\n"
+    "- The update test's second note.\n\n## 0.1.0\n\n### Added\n\n- First.\n"
 )
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
@@ -224,7 +225,7 @@ def update_test(args):
         ).stdout
         states = re.findall(r"state: (.*)$", states, re.M)
         # The card's states, in order, with the CHANGELOG notes read from the signed feed.
-        expected = [f"available {NEW[0]}, {len(notes)} notes", f"downloading {NEW[0]}", f"ready {NEW[0]}"]
+        expected = [f"available {NEW[0]}, {len(entries(notes))} notes", f"downloading {NEW[0]}", f"ready {NEW[0]}"]
         if states[:3] != expected:
             raise ValueError(f"the updater went through {states}, expected {expected}")
         return {

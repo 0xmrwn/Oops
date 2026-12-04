@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import OopsCore
 import os
 import Sparkle
 
@@ -12,7 +13,7 @@ import Sparkle
     struct Release: Equatable {
         let version: String
         /// Plain-language notes, the same style as CHANGELOG.md entries.
-        var notes: [String]
+        var notes: ChangelogNotes
         /// Set when the feed only points to a web page (Sparkle's informational update): Update opens it.
         var page: URL?
     }
@@ -38,11 +39,15 @@ import Sparkle
     @ObservationIgnored private var flow: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "dev.0xmrwn.oops", category: "Updates")
 
-    private static let sample = Release(version: "0.2.0", notes: [
-        "Fix only the sentence you're in with a second shortcut.",
-        "Pick a different model for each app.",
-        "Stats show your busiest hours.",
-    ])
+    private static let sample = Release(version: "0.2.0", notes: ChangelogNotes(
+        summary: "A second shortcut for Fix, and a closer look at how you use Oops.",
+        groups: [
+            ChangelogGroup(title: "Added", entries: [
+                "Fix only the sentence you're in with a second shortcut.",
+                "Pick a different model for each app.",
+            ]),
+            ChangelogGroup(title: "Polish", entries: ["Stats show your busiest hours."]),
+        ]))
 
     private init() {
         let mode = DebugFlags.update
@@ -149,7 +154,7 @@ import Sparkle
         case .idle: "idle"
         case .checking: "checking"
         case .upToDate: "up to date"
-        case .available(let release): "available \(release.version), \(release.notes.count) notes"
+        case .available(let release): "available \(release.version), \(release.notes.entryCount) notes"
         case .downloading(let release, _): "downloading \(release.version)"
         case .ready(let release): "ready \(release.version)"
         case .failed(let message): "failed: \(message)"

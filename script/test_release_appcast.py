@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from release_appcast import appcast, check_feed, release_notes, write_feed
+from release_appcast import appcast, check_feed, entries, release_notes, write_feed
 
 CHANGELOG = """# Changelog
 
@@ -12,7 +12,14 @@ Intro with a - dash.
 
 ## 0.2.0
 
+Fix keeps up with you.
+
+### Added
+
 - Fix **one** sentence.
+
+### Polish
+
 - Stats per hour.
 
 ## 0.1.0
@@ -20,11 +27,19 @@ Intro with a - dash.
 - First.
 """
 PREFIX = "https://github.com/0xmrwn/oops/releases/download/v0.2.0/"
-NOTES = ["Fix **one** sentence.", "Stats per hour."]
+NOTES = [
+    "Fix keeps up with you.",
+    "",
+    "### Added",
+    "- Fix **one** sentence.",
+    "",
+    "### Polish",
+    "- Stats per hour.",
+]
 
 
 def feed(size, build="7", version="0.2.0", signed=True, notes=NOTES, url=PREFIX + "Oops-0.2.0.zip"):
-    description = "".join(f"- {entry}\n" for entry in notes)
+    description = "".join(f"{line}\n" for line in notes)
     xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
 <channel><title>Oops</title><item><title>{version}</title>
@@ -37,9 +52,13 @@ def feed(size, build="7", version="0.2.0", signed=True, notes=NOTES, url=PREFIX 
 
 
 class AppcastTests(unittest.TestCase):
-    def test_notes_are_the_versions_entries_only(self):
+    def test_notes_keep_the_summary_groups_and_entries_of_that_version_only(self):
         self.assertEqual(release_notes(CHANGELOG, "0.2.0"), NOTES)
-        self.assertEqual(release_notes(CHANGELOG, "0.1.0"), ["First."])
+        self.assertEqual(entries(NOTES), ["Fix **one** sentence.", "Stats per hour."])
+        self.assertEqual(release_notes(CHANGELOG, "0.1.0"), ["- First."])
+
+    def test_summary_is_separated_from_flat_entries(self):
+        self.assertEqual(release_notes("## 1.0.0\n\nSummary.\n- One.\n", "1.0.0"), ["Summary.", "", "- One."])
 
     def test_unreleased_missing_or_empty_sections_are_refused(self):
         for changelog, version, message in (
@@ -57,11 +76,12 @@ class AppcastTests(unittest.TestCase):
             (folder / "appcast.xml").write_text(feed(30))
             result = check_feed(folder, "0.2.0", "7", NOTES, PREFIX)
             self.assertEqual(result["url"], PREFIX + "Oops-0.2.0.zip")
+            self.assertEqual(result["notes"], 2)
             for xml, message in (
                 (feed(30, build="6"), "expected 0.2.0 \\(7\\)"),
                 (feed(29), "URL and size"),
                 (feed(30, url="https://elsewhere/Oops-0.2.0.zip"), "URL and size"),
-                (feed(30, notes=["Something else."]), "release notes differ"),
+                (feed(30, notes=["- Something else."]), "release notes differ"),
                 (feed(30, signed=False), "not signed"),
             ):
                 (folder / "appcast.xml").write_text(xml)
@@ -78,7 +98,7 @@ class AppcastTests(unittest.TestCase):
             def run(command, **kwargs):
                 commands.append(command)
                 folder = Path(command[-1])
-                self.assertEqual((folder / "Oops-0.2.0.md").read_text(), "- Fix **one** sentence.\n- Stats per hour.\n")
+                self.assertEqual((folder / "Oops-0.2.0.md").read_text(), "\n".join(NOTES) + "\n")
                 (folder / "appcast.xml").write_text(feed(30))
 
             for key, expected in ((None, ["--account", "dev.0xmrwn.oops"]), ("-", ["--ed-key-file", "-"])):
