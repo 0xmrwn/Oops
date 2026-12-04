@@ -28,6 +28,7 @@ extension DictationSession {
         let hosted = live?.hosted == true, model = loadedModel
         guard hosted || (engine != nil && model != nil) else { live?.cancel(); return .done }
         let seconds = Double(samples.count) / Double(DictationCapture.sampleRate), began = ContinuousClock.now
+        var debug = debugRecord(seconds: seconds, hosted: hosted)
         Self.log.notice("recorded seconds=\(seconds, format: .fixed(precision: 2), privacy: .public) peak_dbfs=\(Self.peak(samples), format: .fixed(precision: 1), privacy: .public) level_max=\(self.loudness.loudest, format: .fixed(precision: 2), privacy: .public) level_mean=\(self.loudness.mean, format: .fixed(precision: 2), privacy: .public)")
         let text: String
         do {
@@ -45,22 +46,33 @@ extension DictationSession {
             // Loaded afresh by the next start; a hosted engine has nothing loaded.
             if !hosted { loadedModel = nil; loading = nil }
             Self.log.notice("transcription failed error=\(String(describing: error), privacy: .public)")
+            debug.error = String(describing: error)
+            keep(debug, audio: samples, released: releasedAt)
             return .failed(!hosted && error as? SpeechEngineError == .noModelFile ? .noModel : .transcription)
         }
         live?.stopWords()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        debug.raw = text; debug.timings.transcription = DebugLog.milliseconds(since: began); debug.outcome = .empty
         Self.log.notice("transcribed length=\(trimmed.utf16.count, privacy: .public) ms=\(DebugLog.milliseconds(since: began), privacy: .public)")
         if let live {
             let first = live.firstWordsAt.map { String(Int($0 / .milliseconds(1))) } ?? "none"
             Self.log.notice("live engine=\(live.hosted ? "openai" : "local", privacy: .public) updates=\(live.updates, privacy: .public) first_ms=\(first, privacy: .public)")
         }
         let durationMs = Int(seconds * 1_000)
-        guard !trimmed.isEmpty else { count(.empty, durationMs: durationMs); return .done }
-        let (polished, cleanupFailed, counts) = await polish(trimmed)
-        guard !polished.isEmpty else { count(.empty, durationMs: durationMs); return .done }
+        guard !trimmed.isEmpty else { count(.empty, durationMs: durationMs); keep(debug, audio: samples, released: releasedAt); return .done }
+        let polishing = ContinuousClock.now
+        let (polished, prepared, cleanupFailed, counts) = await polish(trimmed)
+        debug.prepared = prepared; debug.cleanupFailed = cleanupFailed ? true : nil
+        debug.timings.cleanup = DebugLog.milliseconds(since: polishing)
+        guard !polished.isEmpty else { count(.empty, durationMs: durationMs); keep(debug, audio: samples, released: releasedAt); return .done }
         // Gone before the one write, so the words never show twice; a newer dictation's words are its own.
         if let live, live.turn == turn { drop.showWords(nil) }
+        let inserting = ContinuousClock.now
         let outcome = await insert(polished)
+        if let recorded = Self.debugOutcome(outcome) {
+            debug.written = recorded == .cancelled ? nil : polished; debug.outcome = recorded; debug.timings.insert = DebugLog.milliseconds(since: inserting)
+            keep(debug, audio: samples, released: releasedAt)
+        }
         if let counted = Self.counted(outcome) {
             let row = row(counted, text: counted == .cancelled ? "" : polished, durationMs: durationMs,
                           seconds: Double(DebugLog.milliseconds(since: releasedAt)) / 1000, counts: counts)
