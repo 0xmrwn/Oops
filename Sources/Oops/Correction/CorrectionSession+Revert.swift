@@ -71,7 +71,13 @@ extension CorrectionSession {
                         : try await self.editor.replace(snapshot, from: from, to: to, caret: Self.caret(after: toggle, in: snapshot),
                                                         clipboard: clipboard, protected: protected)
                 }) != nil, generation == id else { return }
-                remember(.init(snapshot: snapshot, attempt: record.attempt, toggle: toggle.toggled(), model: record.model, fixedAt: record.fixedAt))
+                if !restoring, let config = record.checkedBy, config.revision == preferences.providers.correctionRevision,
+                   config.promptVersion == CorrectionPolicy.promptVersion {
+                    setChecked(CheckedDraft(snapshot, captured: toggle.original, text: to, revision: config.revision, promptVersion: config.promptVersion))
+                } else { setChecked(nil) }
+                var updated = record
+                updated.snapshot = snapshot; updated.toggle = toggle.toggled()
+                remember(updated)
                 capsule.model.canRevert = !restoring
                 if restoring { DebugLog.recordRevert(of: record.attempt) } else { DebugLog.recordReapply(of: record.attempt) }
                 if snapshot.pid != getpid() {

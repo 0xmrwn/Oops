@@ -93,7 +93,7 @@ actor EditorAccess {
         if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier { Task { await self.wakeGecko(pid) } }
     }
 
-    func capture() throws -> EditorSnapshot {
+    func capture(maximumSourceLength: Int = TextTransaction.sourceLimit) throws -> EditorSnapshot {
         try Task.checkCancellation()
         guard AXIsProcessTrusted() else { throw CorrectionError.message("Allow Oops in \(AccessibilityPermission.paneName) first.") }
         var element = try self.focusedWaking()
@@ -194,7 +194,7 @@ actor EditorAccess {
         let transaction: TextTransaction
         do {
             transaction = try TextTransaction(value: value, selection: selection, selectedText: strategy == .value
-                                              ? self.attribute(element, kAXSelectedTextAttribute) as? String : nil)
+                                              ? self.attribute(element, kAXSelectedTextAttribute) as? String : nil, maximumSourceLength: maximumSourceLength)
             // The selected text spells atoms the way the value does: the same text around them.
             if strategy == .atoms, selection.length > 0, let selected = self.attribute(element, kAXSelectedTextAttribute) as? String,
                !sameText(selected, transaction.source), TextEdits.atomSpelling(value: selected, markers: transaction.source) == nil {

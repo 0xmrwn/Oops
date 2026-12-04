@@ -310,7 +310,7 @@ class Run:
             expect("reverted attempt", revert.get("attempt"), attempt.get("id"))
         for number, step in enumerate(case.get("then", []), start=2):
             if not problems:
-                problems += [f"press {number}: {problem}" for problem in self.press_again(case, step, attempt)]
+                problems += [f"press {number}: {problem}" for problem in self.press_again(case, step)]
         if problems and attempt.get("error"):
             problems.append(f"error: {attempt['error']}")
         return problems
@@ -322,9 +322,9 @@ class Run:
         except (OSError, ValueError):
             return 0
 
-    def press_again(self, case, step, first):
+    def press_again(self, case, step):
         """Fix text pressed again (D10), after typing (`append`) or in another field (`other`): a `revert`
-        or `reapply` label on the first attempt without asking the stub, or a new `attempt` that asks it.
+        or `reapply` label on the latest correction without asking the stub, or a new `attempt` that asks it.
         Returns the problems found."""
         if "stub" in step:
             self.write(self.stub, step["stub"])
@@ -338,6 +338,7 @@ class Run:
         def logged():
             return [e for e in self.entries() if e["kind"] == kind]
 
+        latest = next(e for e in reversed(self.entries()) if e["kind"] == "attempt")
         before, calls = len(logged()), self.calls()
         self.trigger("correct-lab")
         self.wait(lambda: len(logged()) > before, 20, f"no {kind} was logged")
@@ -346,10 +347,12 @@ class Run:
         found = [
             ("outcome", entry.get("outcome"), step["outcome"])
             if kind == "attempt"
-            else (f"{kind} attempt", entry.get("attempt"), first.get("id")),
+            else (f"{kind} attempt", entry.get("attempt"), latest.get("id")),
             ("stub calls", self.calls() - calls, 1 if kind == "attempt" else 0),
             ("text", self.state().get("text"), step["text"]),
         ]
+        if "input" in step:
+            found.append(("provider input", self.stub.with_suffix(".json.input").read_text(), step["input"]))
         return [f"{label}: wanted {want!r}, got {actual!r}" for label, actual, want in found if actual != want]
 
 

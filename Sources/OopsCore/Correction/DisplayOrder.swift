@@ -214,7 +214,7 @@ public enum DisplayOrder {
     /// UTF-16 units, a non-breaking space as a space, as `sameDraft` reads them.
     private static func units(_ text: String) -> [UInt16] { text.utf16.map { $0 == 0xA0 ? 0x20 : $0 } }
 
-    private static func rightToLeft(_ text: String) -> Bool {
+    public static func rightToLeft(_ text: String) -> Bool {
         text.unicodeScalars.contains { (0x0590...0x08FF).contains($0.value) || (0xFB1D...0xFDFF).contains($0.value) || (0xFE70...0xFEFE).contains($0.value) }
     }
 }

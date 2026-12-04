@@ -4,6 +4,7 @@ Written by hand for people using Oops, not from commits: list what someone would
 
 ## 0.4.0 (unreleased)
 
+- Keep writing after a Fix. For five minutes, Fix can recognize an unchanged beginning in the same editor and send just the new text, including the last sentence if you were still writing it. Press Fix again immediately to undo the latest correction.
 - Oops now works in Microsoft Office: Fix, Dictate and Actions in a Word document, PowerPoint's speaker notes and an Excel cell you're editing. In a PowerPoint text box and in Excel's formula bar, select the text first.
 - Stats now count Dictate and Actions as well as Fix. Settings → General shows mistakes fixed, words dictated and actions run, and the Stats page has a card for each feature, the models and apps you use them with, and when in the week you use Oops. Dictations still in your history from before this update are counted too.
 - In Firefox and Zen, Fix now refuses text you selected in a read-only field, as it does in other browsers, instead of sending it to the model.
