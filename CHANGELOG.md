@@ -6,11 +6,15 @@ Each `## ` heading is a release, newest first, version only (no dates). Under it
 
 ## 0.4.1 (unreleased)
 
-A dictation log for training a transcriber.
+A dictation log for training a transcriber, and a Fix in Word now undoes in one step.
 
 ### Added
 
 - A **Dictation log** in Settings → General → Debug tools keeps each dictation on this Mac: its audio as the speech model heard it, the model's transcript and the text Oops wrote. It has its own switch, separate from the debug log, and is off until you turn it on. Nothing leaves your Mac.
+
+### Fixed
+
+- In Word, one ⌘Z now undoes a whole Fix, however many words it changed, and the words between the fixes keep their fonts, colours, highlights and heading styles.
 
 ## 0.4.0
 

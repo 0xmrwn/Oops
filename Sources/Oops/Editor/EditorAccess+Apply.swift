@@ -85,10 +85,10 @@ extension EditorAccess {
     /// is the span of `before` it read, pasted over whole in one go, whatever its length, code and mentions included.
     /// An attachment is never pasted over.
     func replace(_ snapshot: EditorSnapshot, from before: String, to after: String, caret: NSRange, clipboard: ClipboardLease,
-                 protected: () -> Bool, rewriting span: NSRange? = nil) throws -> EditorSnapshot {
+                 protected: () -> Bool, rewriting span: NSRange? = nil, joining: Bool = true) throws -> EditorSnapshot {
         if sameText(before, after) { return snapshot }
         let keepsTokens = span == nil
-        let edits = try span.map { span in
+        var edits = try span.map { span in
             let replaced = NSRange(location: span.location, length: span.length + after.utf16.count - before.utf16.count)
             return [TextChange(location: span.location, original: (before as NSString).substring(with: span),
                                replacement: (after as NSString).substring(with: replaced))]
@@ -99,6 +99,14 @@ extension EditorAccess {
         try Task.checkCancellation()
         var snapshot = snapshot
         try follow(&snapshot, holding: before)
+        // Word makes each paste an undo step of its own: there the fix goes in as one paste, written into Word's own copy
+        // of the span so every word in it keeps its formatting. Back to word by word when that copy can't carry it.
+        var carried: [TextChange]?
+        if joining, keepsTokens, !snapshot.webContent, snapshot.strategy == .value, OfficeEditors.pastesFixWhole(snapshot.bundleID),
+           let joined = TextEdits.joined(edits, in: before), !joined.original.contains("\u{FFFC}") {
+            carried = edits.map { TextChange(location: $0.location - joined.location, original: $0.original, replacement: $0.replacement) }
+            edits = [joined]
+        }
         let original = snapshot.element
         guard !composing(snapshot.element) else { throw CorrectionError.message(Self.composingMessage) }
         guard let current = text(snapshot.element, snapshot.strategy), reads(current, as: before, snapshot) else {
@@ -112,14 +120,17 @@ extension EditorAccess {
                 try follow(&snapshot, holding: draft)
                 do {
                     try paste(edit, in: &snapshot, over: draft, giving: next, restoring: done == 0 ? initial : nil,
-                              weakly: &weakly, clipboard: clipboard, protected: protected)
+                              carrying: carried, weakly: &weakly, clipboard: clipboard, protected: protected)
                 } catch let error where !(error is UnconfirmedPaste || error is UndonePaste) {
                     // Remounted before this span was pasted: nothing went in, so do it again in the new editor.
                     guard remounted(snapshot, holding: draft) != nil else { throw error }
                     try follow(&snapshot, holding: draft)
                     try paste(edit, in: &snapshot, over: draft, giving: next, restoring: done == 0 ? initial : nil,
-                              weakly: &weakly, clipboard: clipboard, protected: protected)
+                              carrying: carried, weakly: &weakly, clipboard: clipboard, protected: protected)
                 }
+            } catch is CopiedFormattingUnusable where carried != nil {
+                Self.selectionLog.notice("replacement_joined_unusable")
+                return try replace(snapshot, from: before, to: after, caret: caret, clipboard: clipboard, protected: protected, joining: false)
             } catch let undone as UndonePaste {
                 // The text is the draft before this span again, with the confirmed spans in it.
                 guard done > 0 else { throw undone }
