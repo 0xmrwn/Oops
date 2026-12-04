@@ -4,6 +4,14 @@ Written by hand for people using Oops, not from commits: list what someone would
 
 Each `## ` heading is a release, newest first, version only (no dates). Under it comes a one-line summary of what the release brings, then `### ` groups in this order, each only when it has entries: Added (new features and settings), Changed (something that works differently), Removed, Fixed (something that was broken), Polish (looks, motion and wording), Security. Each `- ` line is an entry; **bold** and `code` render. A change goes under `## X.Y.Z (unreleased)`; rename it `## X.Y.Z` before building the release. `script/test_release_changelog.py` checks this shape.
 
+## 0.4.1 (unreleased)
+
+A dictation log for training a transcriber.
+
+### Added
+
+- A **Dictation log** in Settings → General → Debug tools keeps each dictation on this Mac: its audio as the speech model heard it, the model's transcript and the text Oops wrote. It has its own switch, separate from the debug log, and is off until you turn it on. Nothing leaves your Mac.
+
 ## 0.4.0
 
 Oops comes to Microsoft Office, and Fix keeps up with a draft you're still writing.
