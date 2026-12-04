@@ -16,6 +16,9 @@ final class GeckoChecksTests: XCTestCase {
         XCTAssertEqual(GapCopy.read("whole other selection", expected: ". teh"), .unverified)
         XCTAssertEqual(GapCopy.read("", expected: ". teh"), .unverified)
         XCTAssertEqual(GapCopy.read(nil, expected: ". teh"), .unverified)
+        // Whitespace inside the edit isn't the gap before it.
+        XCTAssertEqual(GapCopy.read(". te h", expected: ". teh"), .unverified)
+        XCTAssertEqual(GapCopy.read(".\nfix  teh", expected: ". fix teh"), .unverified)
     }
 
     func testCutIsFoundByItsShortcut() {

@@ -14,8 +14,13 @@ public enum GapCopy: Equatable, Sendable {
     public static func read(_ copied: String?, expected: String) -> GapCopy {
         guard let copied else { return .unverified }
         if sameText(copied, expected) { return .matches }
-        func letters(_ text: String) -> String { String(String.UnicodeScalarView(text.unicodeScalars.filter { !$0.properties.isWhitespace })) }
-        return sameText(letters(copied), letters(expected)) ? .otherBreaks : .unverified
+        // Only the whitespace between the text before the edit and the edit may differ.
+        func split(_ text: String) -> (anchor: String, edit: String) {
+            let anchor = text.prefix { !$0.isWhitespace }
+            return (String(anchor), String(text[anchor.endIndex...].drop { $0.isWhitespace }))
+        }
+        let (got, want) = (split(copied), split(expected))
+        return !got.anchor.isEmpty && sameText(got.anchor, want.anchor) && sameText(got.edit, want.edit) ? .otherBreaks : .unverified
     }
 }
 

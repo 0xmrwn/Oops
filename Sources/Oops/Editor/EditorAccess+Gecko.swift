@@ -33,7 +33,7 @@ extension EditorAccess {
     /// A Gecko text field reports its value settable even when read-only, so its app's Edit menu says
     /// instead: Cut is off while text is selected in a field that takes no edits.
     nonisolated func geckoReadOnly(_ element: AXUIElement, role: String) -> Bool {
-        guard role == kAXTextAreaRole || role == kAXTextFieldRole,
+        guard [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role),
               let selected = attribute(element, kAXSelectedTextAttribute) as? String, !selected.isEmpty,
               let app = NSRunningApplication(processIdentifier: pid(of: element)), Self.isGecko(app) else { return false }
         let readOnly = GeckoEditMenu.readOnly(cutEnabled: cutEnabled(app.processIdentifier), selectedLength: selected.utf16.count)
