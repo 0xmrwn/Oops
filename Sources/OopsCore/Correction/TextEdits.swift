@@ -188,6 +188,16 @@ public enum TextEdits {
         return sameText(current, misplaced) ? .pending : .overshot
     }
 
+    /// `edits` (in order, not overlapping, in `before`'s offsets) as one paste from the first to the last, for an
+    /// editor that makes each paste its own undo step. The text between them is pasted back over unchanged.
+    public static func joined(_ edits: [TextChange], in before: String) -> TextChange? {
+        guard let first = edits.first, let last = edits.last else { return nil }
+        let span = NSRange(location: first.location, length: NSMaxRange(last.range) - first.location)
+        let original = (before as NSString).substring(with: span)
+        let local = edits.map { TextChange(location: $0.location - span.location, original: $0.original, replacement: $0.replacement) }
+        return TextChange(location: span.location, original: original, replacement: CorrectionPolicy.applying(local, to: original))
+    }
+
     static func joinable(_ gap: String) -> Bool {
         !gap.contains(where: \.isNewline) && !gap.contains("`") && !gap.contains("@") && !gap.contains("\u{FFFC}")
             && CorrectionPolicy.protectedSpans(gap).isEmpty

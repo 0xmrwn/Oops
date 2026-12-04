@@ -3,6 +3,9 @@ import ApplicationServices
 import OSLog
 import OopsCore
 
+/// The editor's copy of a span can't carry a fix: nothing was pasted, so the fix goes in word by word instead.
+struct CopiedFormattingUnusable: Error {}
+
 /// A fix keeps the formatting of the words it touches. Spans stay whole words, which keeps editors' smart
 /// paste predictable, so a span can cover a bold word beside the fix: pasted as plain text the editor drops
 /// the bold (Messages) or styles the whole span like its first character (typing in Chromium).
@@ -26,6 +29,24 @@ extension EditorAccess {
         }
         Self.selectionLog.info("paste_rich length=\(replacement.utf16.count, privacy: .public)")
         return rich.rtf(from: NSRange(location: 0, length: rich.length))
+    }
+
+    /// RTF for the selected span with `changes` (in its own offsets) written into the editor's own copy of it, so the
+    /// paste keeps every format the editor has, fonts the Mac lacks and highlights included. `markers` are the copy's
+    /// own types that say which app wrote it: without Office's, Word takes the paste as another program's and turns
+    /// paragraph styles (a heading) into plain formatting. Throws `CopiedFormattingUnusable`, with nothing pasted,
+    /// when the copy isn't that text or holds what a paste would break.
+    func copiedRichInput(_ original: String, changes: [TextChange], clipboard: ClipboardLease,
+                         validate: () throws -> Void) throws -> (rtf: Data, markers: [NSPasteboard.PasteboardType: Data]) {
+        // The RTF's own text is the proof: Word's plain text ends paragraphs with CR LF, and adds one after a span
+        // that starts a paragraph.
+        let board = NSPasteboard.general
+        guard let copied = try copySelection(clipboard), !copied.isEmpty, let rtf = board.data(forType: .rtf),
+              let edited = RTFEdit.applying(changes, to: rtf, text: original) else { throw CopiedFormattingUnusable() }
+        try validate()
+        let marker = NSPasteboard.PasteboardType(OfficeEditors.clipOwnerType)
+        Self.selectionLog.info("paste_copied_rtf changes=\(changes.count, privacy: .public)")
+        return (edited, board.data(forType: marker).map { [marker: $0] } ?? [:])
     }
 
     /// The edit narrowed off untouched whole words at its ends, once the web editor holds that narrower

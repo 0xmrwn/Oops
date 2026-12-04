@@ -2,7 +2,14 @@ import Foundation
 
 /// Microsoft Office editors whose accessibility misreports them, so the general field checks would refuse them.
 public enum OfficeEditors {
-    public static let excel = "com.microsoft.Excel", powerPoint = "com.microsoft.Powerpoint"
+    public static let excel = "com.microsoft.Excel", powerPoint = "com.microsoft.Powerpoint", word = "com.microsoft.Word"
+
+    /// Word makes each paste its own undo step, so a fix pasted word by word takes as many ⌘Z to undo: there a fix
+    /// goes in as one paste, carrying the formatting of the words between its changes.
+    public static func pastesFixWhole(_ bundleID: String?) -> Bool { same(bundleID, word) }
+
+    /// The type an Office copy names its app in. A paste that carries it is taken as Office's own, keeping paragraph styles.
+    public static let clipOwnerType = "com.microsoft.appbundleid"
 
     /// Excel's cell editor says neither its value nor its selected text can be set while a cell is being edited,
     /// yet it takes a paste like any field.

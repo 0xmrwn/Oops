@@ -4,6 +4,14 @@ Written by hand for people using Oops, not from commits: list what someone would
 
 Each `## ` heading is a release, newest first, version only (no dates). Under it comes a one-line summary of what the release brings, then `### ` groups in this order, each only when it has entries: Added (new features and settings), Changed (something that works differently), Removed, Fixed (something that was broken), Polish (looks, motion and wording), Security. Each `- ` line is an entry; **bold** and `code` render. A change goes under `## X.Y.Z (unreleased)`; rename it `## X.Y.Z` before building the release. `script/test_release_changelog.py` checks this shape.
 
+## 0.4.1 (unreleased)
+
+A Fix in Word now undoes in one step.
+
+### Fixed
+
+- In Word, one ⌘Z now undoes a whole Fix, however many words it changed, and the words between the fixes keep their fonts, colours, highlights and heading styles.
+
 ## 0.4.0
 
 Oops comes to Microsoft Office, and Fix keeps up with a draft you're still writing.

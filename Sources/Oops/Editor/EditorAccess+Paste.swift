@@ -7,7 +7,8 @@ extension EditorAccess {
     /// One span: select it, confirm the selection and its text, paste, confirm the text. `restoring`
     /// is the selection to put back if nothing was pasted (the first span only; later ones leave the caret).
     func paste(_ edit: TextChange, in snapshot: inout EditorSnapshot, over draft: String, giving next: String,
-               restoring: NSRange?, weakly: inout Bool, clipboard: ClipboardLease, protected: () -> Bool) throws {
+               restoring: NSRange?, carrying changes: [TextChange]? = nil, weakly: inout Bool, clipboard: ClipboardLease,
+               protected: () -> Bool) throws {
         let target = snapshot, element = snapshot.element, strategy = snapshot.strategy
         func putBack() {
             if let restoring, (try? assertTarget(target)) != nil,
@@ -124,9 +125,14 @@ extension EditorAccess {
                 inputOriginal = inner.original
                 span = inner.range
             }
-            let rich = target.webContent || strategy != .value ? nil
-                : richInput(element, span, original: inputOriginal, replacement: input)
-            try clipboard.install(input, rtf: rich)
+            if let changes {
+                let copied = try copiedRichInput(inputOriginal, changes: changes, clipboard: clipboard, validate: validate)
+                try clipboard.install(input, rtf: copied.rtf, markers: copied.markers)
+            } else {
+                let rich = target.webContent || strategy != .value ? nil
+                    : richInput(element, span, original: inputOriginal, replacement: input)
+                try clipboard.install(input, rtf: rich)
+            }
         } catch {
             if let failure = error as? SelectionConfirmation.Failure {
                 Self.selectionLog.notice("\(failure.diagnostic, privacy: .public)")
