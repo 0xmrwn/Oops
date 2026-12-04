@@ -132,7 +132,8 @@ actor EditorAccess {
             // copies files or rows.
             // Static text too inside a web page: focus there can sit on text the editor points at.
             guard [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, "AXWebArea", kAXGroupRole, kAXUnknownRole].contains(role)
-                || role == kAXStaticTextRole && self.isWebContent(element),
+                || role == kAXStaticTextRole && self.isWebContent(element)
+                || OfficeEditors.editsInSlideArea(owner, role: role),
                   owner != "com.apple.finder" else {
                 throw CorrectionError.message("Place the cursor in the message composer, then press the shortcut.")
             }

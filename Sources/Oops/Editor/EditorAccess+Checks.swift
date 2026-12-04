@@ -14,7 +14,8 @@ extension EditorAccess {
         // Marked text isn't the person's yet, and pasting under it breaks the composition.
         if composing(element) { return .message(Self.composingMessage) }
         if field.role != kAXTextAreaRole, SensitiveField.isMasked(value) { return .message(Self.secureFieldMessage) }
-        if strategy != .markers, readOnly(element, webContent: webContent) {
+        // Gecko's Cut state doesn't depend on value offsets, so it counts for a marker-backed field too.
+        if strategy != .markers && readOnly(element, webContent: webContent) || webContent && geckoReadOnly(element, role: field.role) {
             return .message("This text is read-only, so there’s no draft to correct. Click into a field you can edit.")
         }
         return nil
@@ -23,8 +24,10 @@ extension EditorAccess {
     /// Whether the field takes no edits: its value can't be set. Web engines tie that to editability.
     /// Java's bridge never lets a text component's value be set, so outside web content a read-only
     /// field must also refuse a new selected text (AppKit's does; Catalyst and Qt report values settable).
+    /// Excel's cell editor says both are fixed while it takes edits.
     nonisolated func readOnly(_ element: AXUIElement, webContent: Bool) -> Bool {
-        guard valueSettable(element) == false else { return false }
+        guard valueSettable(element) == false,
+              !OfficeEditors.ignoresReadOnly(NSRunningApplication(processIdentifier: pid(of: element))?.bundleIdentifier) else { return false }
         return webContent || !settable(element, kAXSelectedTextAttribute)
     }
 
