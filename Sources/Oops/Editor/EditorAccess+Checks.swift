@@ -23,8 +23,10 @@ extension EditorAccess {
     /// Whether the field takes no edits: its value can't be set. Web engines tie that to editability.
     /// Java's bridge never lets a text component's value be set, so outside web content a read-only
     /// field must also refuse a new selected text (AppKit's does; Catalyst and Qt report values settable).
+    /// Excel's cell editor says both are fixed while it takes edits.
     nonisolated func readOnly(_ element: AXUIElement, webContent: Bool) -> Bool {
-        guard valueSettable(element) == false else { return false }
+        guard valueSettable(element) == false,
+              !OfficeEditors.ignoresReadOnly(NSRunningApplication(processIdentifier: pid(of: element))?.bundleIdentifier) else { return false }
         return webContent || !settable(element, kAXSelectedTextAttribute)
     }
 

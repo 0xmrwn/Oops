@@ -4,6 +4,7 @@ Written by hand for people using Oops, not from commits: list what someone would
 
 ## 0.4.0 (unreleased)
 
+- Oops now works in Microsoft Office: Fix, Dictate and Actions in a Word document, PowerPoint's speaker notes and an Excel cell you're editing. In a PowerPoint text box and in Excel's formula bar, select the text first.
 - Stats now count Dictate and Actions as well as Fix. Settings → General shows mistakes fixed, words dictated and actions run, and the Stats page has a card for each feature, the models and apps you use them with, and when in the week you use Oops. Dictations still in your history from before this update are counted too.
 
 ## 0.3.0

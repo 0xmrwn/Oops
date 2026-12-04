@@ -142,7 +142,9 @@ extension EditorAccess {
             // An editor that exposes no text takes a paste all the same, but only where text could go:
             // never a list, a table or the Finder, where ⌘V pastes files or rows.
             guard [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole, "AXWebArea", kAXGroupRole, kAXUnknownRole].contains(role)
-                || role == kAXStaticTextRole && webContent, owner != "com.apple.finder" else { throw InsertRefusal.noEditor }
+                || role == kAXStaticTextRole && webContent
+                || OfficeEditors.editsInSlideArea(owner, role: role),
+                  owner != "com.apple.finder" else { throw InsertRefusal.noEditor }
         }
         let strategy: CaptureStrategy? = terminal ? nil : woken.field != nil ? .value : woken.awakeDocument || supportsMarkers(element) ? .markers : nil
         let value = woken.field != nil && subrole != kAXSecureTextFieldSubrole ? self.text(element, .value) : nil

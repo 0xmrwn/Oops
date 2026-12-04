@@ -184,9 +184,10 @@ extension EditorAccess {
     /// in its rich text, or an image or embedded object in its HTML.
     func copiedAttachment(_ text: String) -> Bool {
         let board = NSPasteboard.general
-        if text.contains("\u{FFFC}") || board.types?.contains(where: { [.rtfd, NSPasteboard.PasteboardType("com.apple.flat-rtfd")].contains($0) }) == true {
-            return true
-        }
+        if text.contains("\u{FFFC}") { return true }
+        // Office's text clip also offers RTFD and HTML of its own making, neither of which is an attachment.
+        if OfficeEditors.copiedTextOnly(types: board.types?.map(\.rawValue) ?? []) { return false }
+        if board.types?.contains(where: { [.rtfd, NSPasteboard.PasteboardType("com.apple.flat-rtfd")].contains($0) }) == true { return true }
         guard let html = board.string(forType: .html)?.lowercased() else { return false }
         return ["<img", "<object", "<embed", "<svg", "<picture"].contains { html.contains($0) }
     }
