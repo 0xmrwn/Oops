@@ -4,6 +4,11 @@ import Foundation
 public struct ChangelogGroup: Sendable, Equatable {
     public var title: String?
     public var entries: [String]
+
+    public init(title: String?, entries: [String]) {
+        self.title = title
+        self.entries = entries
+    }
 }
 
 /// A release's body: the one-line summary, then its groups in file order.
@@ -11,6 +16,11 @@ public struct ChangelogNotes: Sendable, Equatable {
     public var summary: String?
     public var groups: [ChangelogGroup]
     public var entryCount: Int { groups.reduce(0) { $0 + $1.entries.count } }
+
+    public init(summary: String?, groups: [ChangelogGroup]) {
+        self.summary = summary
+        self.groups = groups
+    }
 }
 
 public struct ChangelogRelease: Sendable, Equatable {
