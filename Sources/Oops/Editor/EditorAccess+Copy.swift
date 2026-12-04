@@ -157,27 +157,30 @@ extension EditorAccess {
     /// its whitespace through the word must prove the gap. Its value may flatten paragraph breaks to
     /// spaces (comboboxes), so every whitespace gap is checked. Starting inside the preceding text
     /// matters: RoosterJS's own selection can start at a paragraph's edge after a hidden empty line.
-    func hidesEmptyLine(before edit: TextChange, in draft: String, element: AXUIElement, strategy: CaptureStrategy,
-                        clipboard: ClipboardLease, validate: () throws -> Void) throws -> Bool {
+    /// A copy of other text proves nothing either way: the editor kept a selection of its own.
+    func emptyLineGap(before edit: TextChange, in draft: String, element: AXUIElement, strategy: CaptureStrategy,
+                      clipboard: ClipboardLease, validate: () throws -> Void) throws -> GapCopy {
         let text = draft as NSString
         let prefix = text.substring(to: edit.location)
-        guard prefix.last?.isWhitespace == true else { return false }
-        guard let previous = prefix.lastIndex(where: { !$0.isWhitespace }) else { return true }
+        guard prefix.last?.isWhitespace == true else { return .matches }
+        guard let previous = prefix.lastIndex(where: { !$0.isWhitespace }) else { return .otherBreaks }
         let start = prefix.utf16.distance(from: prefix.startIndex, to: previous)
         let span = NSRange(location: start, length: NSMaxRange(edit.range) - start)
         let expected = Self.visible(text.substring(with: span))
-        var breaks = -1
+        var breaks = -1, reading = GapCopy.unverified
         for _ in 0..<3 {
             try validate()
             _ = select(element, span, strategy)
             Thread.sleep(forTimeInterval: 0.05)
             try validate()
             guard let copied = try copySelection(clipboard, wait: 0.15) else { continue }
-            if sameText(Self.visible(copied), expected) { return false }
+            let read = GapCopy.read(Self.visible(copied), expected: expected)
+            if read == .matches { return .matches }
+            if read == .otherBreaks { reading = read }
             breaks = copied.filter(\.isNewline).count
         }
-        Self.selectionLog.notice("empty_line_unproved copied_breaks=\(breaks, privacy: .public)")
-        return true
+        Self.selectionLog.notice("empty_line_unproved copied_breaks=\(breaks, privacy: .public) reading=\(String(describing: reading), privacy: .public)")
+        return reading
     }
 
     /// Whether what was just copied holds an attachment or image: a U+FFFC in its text, an attachment

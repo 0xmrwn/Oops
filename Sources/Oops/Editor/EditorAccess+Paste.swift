@@ -53,9 +53,14 @@ extension EditorAccess {
                 if word, range == edit.range, let markerEdit { return selectGeckoWord(element, edit: markerEdit) }
                 return select(element, range, strategy)
             }
-            if gecko, !word,
-               try hidesEmptyLine(before: edit, in: draft, element: element, strategy: strategy, clipboard: clipboard, validate: validate) {
-                throw CorrectionError.message("This editor may hide an empty line before this fix, so Oops can’t check the paste keeps it. Nothing replaced there.")
+            if gecko, !word {
+                switch try emptyLineGap(before: edit, in: draft, element: element, strategy: strategy, clipboard: clipboard, validate: validate) {
+                case .matches: break
+                case .otherBreaks:
+                    throw CorrectionError.message("This editor may hide an empty line before this fix, so Oops can’t check the paste keeps it. Nothing replaced there.")
+                case .unverified:
+                    throw CorrectionError.message("This editor didn’t let Oops check what it selected, so Oops can’t paste this fix safely. Nothing replaced there.")
+                }
             }
             if !word {
                 do {
