@@ -104,6 +104,22 @@ On top of the benchmark, ten real fields pass all five stages: TextEdit, Notes, 
 
 Slack, Messages and VS Code haven't been checked as real apps. Their engines and shells are all in the benchmark.
 
+### Microsoft Office
+
+Word, PowerPoint and Excel (16.113) were checked by hand with Fix, Fix on a selection, Dictate and an action:
+
+| Where | How Oops reaches it | Result |
+| --- | --- | --- |
+| Word, document body | Reads the text, pastes each fix | Everything works |
+| PowerPoint, speaker notes | Reads the text, pastes each fix | Everything works |
+| PowerPoint, text box on a slide | Copy and paste on a selection | Works on a selection; without one, Oops asks for one |
+| Excel, a cell being edited | Reads the text, pastes each fix | Everything works |
+| Excel, formula bar | Copy and paste on a selection | Works on a selection; without one, Oops asks for one |
+
+Office misreports two of these. While a text box is edited, PowerPoint leaves focus on the slide and exposes no text there, so Oops copies the selection instead. Copying a selected shape rather than its text gives no text, so Oops never pastes over a shape. Excel's cell editor says its text can't be changed while it takes edits, so Oops doesn't take that report from Excel.
+
+In Word and PowerPoint each fixed word is its own undo step, since Oops pastes only the words it changes so the formatting between them is untouched.
+
 ## Capture and recovery
 
 Oops first reads the field's text and selection. Text markers are a second route when the field's value is missing or leaves out inline objects. If neither route works, Oops can copy selected text through the editor.
