@@ -17,6 +17,9 @@ extension DictationSession {
         var last: @MainActor (_ inMemory: String?) -> String? = { $0 }
         /// Each dictation's ending, in numbers only, for the stats; told whether or not History keeps anything.
         var stats: @MainActor (Stats.Dictation) -> Void = { _ in }
+        /// Each dictation's debug record and the samples the model heard; the app keeps them only while the dictation
+        /// debug log is on. Never called for words a password field or a turned-off app kept from the disk.
+        var debug: @MainActor (_ record: DictationDebugRecord, _ audio: [Float]) -> Void = { _, _ in }
 
         static let none = History()
     }

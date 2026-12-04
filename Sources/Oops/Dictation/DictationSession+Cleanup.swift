@@ -56,15 +56,15 @@ extension DictationSession {
 
     /// `transcript` with the vocabulary's fuzzy replacement and the small cleanups, then, when this dictation is
     /// cleaned before it's written, the model's cleanup; the text before the model, and `failed`, when it fails.
-    /// `counts` are what the small steps changed, for the stats.
-    func polish(_ transcript: String) async -> (text: String, failed: Bool, counts: DictationText.Counts) {
+    /// `prepared` is the text before the model either way; `counts` are what the small steps changed, for the stats.
+    func polish(_ transcript: String) async -> (text: String, prepared: String, failed: Bool, counts: DictationText.Counts) {
         var counts = DictationText.Counts()
         let prepared = DictationText.prepare(transcript, vocabulary: plan.vocabulary, cleanups: plan.small, language: plan.language,
                                              counts: &counts)
-        guard plan.mode == .ai else { return (prepared, false, counts) }
+        guard plan.mode == .ai else { return (prepared, prepared, false, counts) }
         drop.show(.cleaningUp)
-        guard let cleaned = await clean(prepared) else { return (prepared, true, counts) }
-        return (cleaned, false, counts)
+        guard let cleaned = await clean(prepared) else { return (prepared, prepared, true, counts) }
+        return (cleaned, prepared, false, counts)
     }
 
     /// Whether the drop may offer the model's cleanup of a dictation just written: not one the model already

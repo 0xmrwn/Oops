@@ -67,14 +67,15 @@ extension AppDelegate {
                 model.record(text: text, language: language, model: speechModel,
                              application: app?.localizedName ?? bundleID.map(AppScope.name), bundleID: bundleID, durationMs: durationMs)
             },
-            replaceLast: { model.replaceLast($0) },
+            replaceLast: { model.replaceLast($0); DictationDebugLog.recordCleanup($0) },
             last: { model.lastText(inMemory: $0) },
             stats: { dictation in
                 var dictation = dictation
                 let app = NSWorkspace.shared.frontmostApplication
                 dictation.app = app?.localizedName ?? app?.bundleIdentifier.map(AppScope.name)
                 Stats.shared.record(dictation)
-            })
+            },
+            debug: { DictationDebugLog.record($0, audio: $1) })
     }
 
     /// Settings' Insert: the caret is in the app Settings covered, so Oops hides and waits, at most about a second,

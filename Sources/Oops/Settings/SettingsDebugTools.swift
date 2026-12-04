@@ -2,7 +2,7 @@ import AppKit
 import OopsCore
 import SwiftUI
 
-/// Debug tools: the debug log, the capsule and where it lands. The test editor is General's Try.
+/// Debug tools: the debug log, the dictation log, the capsule and where it lands. The test editor is General's Try.
 struct DebugToolsPage: View {
     @ObservedObject var preferences: Preferences
     let preview: () -> Void
@@ -16,6 +16,7 @@ struct DebugToolsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             debugLog
+            DictationDebugLogRow()
             HStack(spacing: 16) {
                 title("Capsule", tip: "Plays the capsule’s busy and done animation here, without sending any text.")
                 Spacer()
