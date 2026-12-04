@@ -28,5 +28,7 @@ final class OfficeEditorsTests: XCTestCase {
         XCTAssertFalse(OfficeEditors.copiedTextOnly(types: shape))
         XCTAssertFalse(OfficeEditors.copiedTextOnly(types: text + ["com.microsoft.Art--GVML-ClipFormat"]))
         XCTAssertFalse(OfficeEditors.copiedTextOnly(types: ["public.html", "public.utf8-plain-text", "com.apple.flat-rtfd"]))
+        XCTAssertTrue(OfficeEditors.copiedShape(types: shape))
+        XCTAssertFalse(OfficeEditors.copiedShape(types: text))
     }
 }

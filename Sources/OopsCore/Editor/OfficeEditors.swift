@@ -19,8 +19,12 @@ public enum OfficeEditors {
     /// PDF and TIFF that come with it are Office's own renderings of that text, not attachments; a text box
     /// holds none inline.
     public static func copiedTextOnly(types: [String]) -> Bool {
-        types.contains("com.microsoft.Art--Text-ClipFormat")
-            && !types.contains { ["com.microsoft.Art--GVML-ClipFormat", "com.microsoft.PowerPoint-12.0-Internal-Shapes"].contains($0) }
+        types.contains("com.microsoft.Art--Text-ClipFormat") && !copiedShape(types: types)
+    }
+
+    /// A shape copied whole, as a selected PowerPoint shape copies, rather than text inside it.
+    public static func copiedShape(types: [String]) -> Bool {
+        types.contains { ["com.microsoft.Art--GVML-ClipFormat", "com.microsoft.PowerPoint-12.0-Internal-Shapes"].contains($0) }
     }
 
     private static func same(_ bundleID: String?, _ office: String) -> Bool {

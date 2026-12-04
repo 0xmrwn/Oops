@@ -29,6 +29,8 @@ extension EditorAccess {
         let heldSwitch: Bool
         /// A terminal: no text to read, so no spacing and no confirmation.
         let terminal: Bool
+        /// PowerPoint's slide area, which has focus whether text in a box is being edited or a shape is selected.
+        let slideArea: Bool
     }
 
     /// Writes `text` at the caret of the focused field, replacing its selection, and says whether it
@@ -54,6 +56,8 @@ extension EditorAccess {
         do { try await KeyboardGate.waitForModifierRelease() }
         catch is CancellationError { throw CancellationError() }
         catch { throw InsertRefusal.keysHeld }
+        // A paste onto a selected shape would make a new text box: only text being edited takes dictation.
+        if target.slideArea, try copiesShape() { throw InsertRefusal.noEditor }
         let shaped = target.terminal ? TextInsertion.oneLine(text)
             : InsertSpacing.shaped(text, in: target.before?.text, selection: target.before?.selection, previous: lastPasted,
                                    placeholders: target.placeholders)
@@ -163,6 +167,18 @@ extension EditorAccess {
                             strategy: readable, identifiable: strategy != nil, before: before,
                             placeholders: [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute]
                                 .compactMap { attribute(element, $0) as? String },
-                            heldSwitch: heldSwitch, terminal: terminal)
+                            heldSwitch: heldSwitch, terminal: terminal,
+                            slideArea: woken.field == nil && !terminal && OfficeEditors.editsInSlideArea(owner, role: role))
+    }
+
+    /// Whether ⌘C copies a whole shape: in text being edited it copies the selected text, or nothing at a bare caret.
+    private func copiesShape() throws -> Bool {
+        insertClipboard.settle()
+        let lease: ClipboardLease
+        do { lease = try ClipboardLease() } catch { throw InsertRefusal.clipboard }
+        defer { lease.restoreIfOwned() }
+        let board = NSPasteboard.general, before = board.changeCount
+        _ = try copySelection(lease)
+        return board.changeCount != before && OfficeEditors.copiedShape(types: board.types?.map(\.rawValue) ?? [])
     }
 }
