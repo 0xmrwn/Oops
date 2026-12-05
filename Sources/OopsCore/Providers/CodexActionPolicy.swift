@@ -28,6 +28,7 @@ enum CodexActionPolicy {
             }
         }
         let domain = "com.openai.codex" as CFString
+        guard CFPreferencesAppSynchronize(domain) else { return false }
         return !CFPreferencesAppValueIsForced("config_toml_base64" as CFString, domain)
             && !CFPreferencesAppValueIsForced("requirements_toml_base64" as CFString, domain)
     }

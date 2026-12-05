@@ -37,7 +37,7 @@ public enum CodexAgent {
          "--enable", "skip_host_skill_discovery", "--enable", "omit_skill_descriptions", "--config", "web_search=\"disabled\"",
          "--config", "approval_policy=\"never\"", "--config", "project_doc_max_bytes=0",
          "--config", "tools.experimental_request_user_input.enabled=false", "--config", "tools.update_plan.enabled=false",
-         "--model", CodexActionPolicy.model, "--config", "model_catalog_json=" + (try Self.tomlString(catalog.path)), "-"]
+         "--model", CodexActionPolicy.model, "--config", "model_catalog_json=" + (try tomlString(catalog.path)), "-"]
     }
 
     private static func tomlString(_ value: String) throws -> String {
