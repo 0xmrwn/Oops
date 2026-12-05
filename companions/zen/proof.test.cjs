@@ -64,3 +64,16 @@ test("sends a fixed keyed digest only and binds UTF-16 offsets", async () => {
     field.selectionEnd = 8;
     assert.notEqual((await focusedFieldProof(challenge)).proof, expected);
 });
+
+test("discards a proof if the field becomes read-only or loses focus while signing", async () => {
+    const challenge = "11".repeat(32);
+    let { field } = fixture();
+    let pending = focusedFieldProof(challenge);
+    field.readOnly = true;
+    assert.deepEqual(await pending, { status: "unverified" });
+
+    ({ field } = fixture());
+    pending = focusedFieldProof(challenge);
+    document.activeElement = null;
+    assert.deepEqual(await pending, { status: "unverified" });
+});
