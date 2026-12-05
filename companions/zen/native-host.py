@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Developer-only Firefox Native Messaging relay. No network, logs, or standalone provider."""
+
 import json
 import os
 import socket
