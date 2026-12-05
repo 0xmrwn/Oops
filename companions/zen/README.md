@@ -1,39 +1,49 @@
 # Oops Zen development companion
 
-A browser-owned action or extension command can receive temporary `activeTab` permission. The native
-Oops global shortcut cannot grant that permission. The extension inspects the active, focused
-top-level field only. It accepts ordinary, visible text inputs and textareas, and otherwise
-refuses or reports that it cannot verify the field. No host permissions or persistent content
-scripts are requested.
+A browser-owned action or extension command gets temporary `activeTab` permission. The native
+Oops global shortcut cannot grant that permission. The development companion supports visible,
+focused, top-level standard text inputs and textareas only. It refuses read-only, disabled,
+sensitive, hidden, frame and shadow-root targets. It does not support contenteditable.
 
-This draft shows eligibility in a badge. It does not fix a draft, send its text anywhere, connect
-to native messaging, or protect the existing Oops global Fix shortcut. Don't install it into a
-daily browser profile as a workaround. Extension command binding is in the browser's extension
-shortcut settings. No default chord is assigned.
+The extension keeps the exact element, text and selection in an isolated content-script port.
+It sends only the selected text, or the whole field at a caret, to an allowlisted Gecko
+Native Messaging helper. The helper uses only a local Unix socket in an owner-only directory.
+Oops runs its configured Fix provider and reconciliation. Hosted providers still receive the
+eligible draft through Oops, just as on its normal Fix path. The browser has no provider key,
+external webpage messaging API or hosted endpoint. The socket is a deliberate same-user trust
+boundary for this developer build, not a sandbox against another local process running as you.
 
-## Native integration boundary
+Before applying a response, the browser checks the same attached element, focus, URL, selection
+and unchanged draft again. It stops on observed input, focus or document changes. All refusals
+before capture send no draft; focus changes after an eligible provider request prevent application
+but cannot unsend the original request. Successful replacement is not an editability probe.
 
-The prototype includes an unwired, cross-language verifier. Only after a positive browser check
-can the script sign the exact page, field value and UTF-16 selection with a broker-issued challenge.
-It returns a keyed digest, never the page or text. The Swift verifier permits one attempt within
-two seconds and rejects changed text, URL or selection. Production requires secure random challenges
-and a private, installed Native Messaging host with a fixed, signed extension ID and private
-same-user IPC to the app. No webpage, external extension, URL handler or loopback endpoint can
-be an authority for a grant.
+## Isolated developer setup only
 
-The digest is necessary but does not prove that two different DOM controls with identical text and
-selection are one control. Before enabling Fix, bind to a live browser-held document and
-element grant and revalidate at handoff. A matching digest alone must not trigger the provider.
-Reject unrecognized browser, tab/document changes, focus changes, stale and replayed attempts,
-and the native-only Zen fallback. Review how the final edit is directed to that same DOM control.
-Leave Actions, Dictate and other apps unchanged.
+Do not install in an everyday browser profile or launch this beside the everyday Oops instance.
+Use a separate macOS QA account or VM with a disposable Zen profile and stub provider. Nothing
+is installed automatically or available in a release build.
 
-Run the pure-JavaScript tests with `node --test companions/zen/proof.test.cjs`.
+- Create a fresh private (mode 0700) temporary directory and choose a previously absent socket
+  path below it. Keep the full path below 100 UTF-8 bytes.
+- Launch a Debug Oops with `-ZenCompanionSocket <absolute-socket-path>` and the stub provider.
+  In this launch only, the native Fix shortcut refuses in Zen; other apps and features are unchanged.
+- Copy `native-host.py` to an isolated local directory, make it executable, and place a
+  `zen-dev.json` beside it with `{"socket":"/absolute/path/to/bridge.sock"}`.
+- Register a Gecko Native Messaging host named `dev.oops.zen_companion` in the isolated account's
+  host manifest directory. Use type `stdio`, the absolute helper path and
+  `allowed_extensions: ["zen-companion@oops.mrwn"]`. Confirm the manifest directory on the
+  actual Zen build before testing; this draft does not install or overwrite any host manifest.
+- Load this directory as a temporary extension. Bind its extension command in browser
+  extension shortcut settings; no default chord is assigned.
 
-## Before release
+Run the pure-JavaScript eligibility tests with `node --test companions/zen/proof.test.cjs`.
 
-Test first in a disposable Zen profile on an isolated Mac. Check two positive cases (selected
-text and caret in an editable textarea) and refusals for read-only, disabled, password, hidden,
-frame or shadow-root targets. Use synthetic text and a stub provider. After adding native transport,
-refusals must leave the field untouched and make zero stub calls. Try focus/navigation and replay
-between the browser check and app capture. This development prototype has no release or installer.
+## Acceptance before considering a release
+
+Check an editable textarea selection and caret, and refusals for read-only, disabled, password,
+hidden, frame and shadow-root targets. Use synthetic text and a stub provider. Refusals must
+leave the field untouched and make zero stub calls. Change focus, selection and draft during
+a delayed stub response and check that nothing changes. Test Zen's actual socket connection,
+browser action and shortcut, input handling and undo. Programmatic undo is not yet verified.
+No installation, release packaging, or real Zen check has been performed.
