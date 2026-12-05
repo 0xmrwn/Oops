@@ -29,7 +29,7 @@ if (!globalThis.oopsZenTargetInstalled) {
                     port.postMessage({ type: "refused" });
                     return;
                 }
-                target = { field, value, start, end, from, to, source, href: location.href };
+                target = { field, value, start, end, direction: field.selectionDirection, from, to, source, href: location.href };
                 const options = { signal: lifetime.signal, capture: true };
                 field.addEventListener("focusout", stop, options);
                 field.addEventListener("beforeinput", stop, options);
@@ -51,27 +51,40 @@ if (!globalThis.oopsZenTargetInstalled) {
                 port.postMessage({ type: "source", source: approved.source });
             } else if (message?.type === "apply" && target?.delivered) {
                 const approved = target;
-                const { field, value, from, to, source } = approved;
+                const { field, value, start, end, direction, from, to, source } = approved;
                 target = null;
                 if ((await focusedFieldProof(null)).status !== "editable" || !matches(approved) ||
                     typeof message.text !== "string" || message.text.length > 20000) {
                     port.postMessage({ type: "refused" });
                     return;
                 }
-                // This is the requested correction, not a probe. No write on identical text.
+                stop();
+                // Use the browser's own edit transaction instead of assigning the field's value:
+                // direct assignments don't participate in Zen's native undo history.
                 if (message.text !== source) {
-                    if (field instanceof HTMLInputElement && /[\r\n]/.test(message.text)) {
+                    if (/\r/.test(message.text) || field instanceof HTMLInputElement && /\n/.test(message.text)) {
                         port.postMessage({ type: "refused" });
                         return;
                     }
-                    field.setRangeText(message.text, from, to, "end");
-                    field.dispatchEvent(new Event("input", { bubbles: true }));
-                    if (field.value !== value.slice(0, from) + message.text + value.slice(to)) {
+                    const expected = value.slice(0, from) + message.text + value.slice(to);
+                    let applied = false;
+                    try {
+                        field.setSelectionRange(from, to);
+                        if (document.activeElement === field && field.isConnected && !field.readOnly && !field.matches(":disabled") &&
+                            field.selectionStart === from && field.selectionEnd === to && field.value === value && location.href === approved.href) {
+                            applied = document.execCommand("insertText", false, message.text) && field.isConnected && field.value === expected;
+                        }
+                    } catch {
+                        // A browser refusing its own edit operation must not get a fallback write.
+                    }
+                    if (!applied) {
+                        if (document.activeElement === field && field.isConnected && field.value === value && location.href === approved.href) {
+                            try { field.setSelectionRange(start, end, direction); } catch { /* No draft write. */ }
+                        }
                         port.postMessage({ type: "refused" });
                         return;
                     }
                 }
-                stop();
                 port.postMessage({ type: "applied" });
             }
         });
