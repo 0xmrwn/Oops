@@ -13,7 +13,7 @@ function event() {
     };
 }
 
-async function scenario({ readonly = false, select = true, changeBeforeDispatch = false, changeBeforeApply = false } = {}) {
+async function scenario({ readonly = false, select = true, changeBeforeDispatch = false, changeBeforeApply = false, rejectInsert = false } = {}) {
     const onConnect = event(), onClick = event(), requests = [], writes = [];
     const browserWindow = new EventTarget();
     browserWindow.top = browserWindow;
@@ -21,16 +21,27 @@ async function scenario({ readonly = false, select = true, changeBeforeDispatch 
     class TextArea extends EventTarget {}
     const field = Object.assign(new TextArea(), {
         type: "textarea", value: "Hello teh world", name: "draft", isConnected: true, readOnly: readonly,
-        selectionStart: 6, selectionEnd: select ? 9 : 6,
+        selectionStart: 6, selectionEnd: select ? 9 : 6, selectionDirection: "backward",
         getRootNode: () => doc, getClientRects: () => [1],
         getBoundingClientRect: () => ({ left: 10, top: 10, right: 100, bottom: 40 }),
         matches: () => false, getAttribute: () => null,
-        setRangeText(answer, from, to) {
-            writes.push(answer);
-            this.value = this.value.slice(0, from) + answer + this.value.slice(to);
+        setSelectionRange(start, end, direction = "none") {
+            this.selectionStart = start;
+            this.selectionEnd = end;
+            this.selectionDirection = direction;
         },
     });
-    Object.assign(doc, { hasFocus: () => true, visibilityState: "visible", activeElement: field, elementFromPoint: () => field });
+    Object.assign(doc, {
+        hasFocus: () => true, visibilityState: "visible", activeElement: field, elementFromPoint: () => field,
+        execCommand(command, showUI, answer) {
+            assert.equal(command, "insertText");
+            assert.equal(showUI, false);
+            if (rejectInsert) return false;
+            writes.push(answer);
+            field.value = field.value.slice(0, field.selectionStart) + answer + field.value.slice(field.selectionEnd);
+            return true;
+        },
+    });
     const fromBackground = event(), fromContent = event(), disconnected = event(), otherDisconnected = event();
     const content = {
         name: "oops-zen-target", sender: { id: "unit-test-extension" },
@@ -73,7 +84,7 @@ async function scenario({ readonly = false, select = true, changeBeforeDispatch 
     });
     for (const script of ["proof.js", "content.js", "background.js"]) vm.runInContext(load(script), context);
     await onClick.emit({ id: 8, active: true });
-    return { requests, writes, value: field.value };
+    return { requests, writes, value: field.value, selection: [field.selectionStart, field.selectionEnd, field.selectionDirection] };
 }
 
 test("selected text and caret use the local native host and apply to the original field", async () => {
@@ -99,4 +110,12 @@ test("a field changed during provider wait receives no edit", async () => {
     assert.equal(requests.length, 1);
     assert.deepEqual(writes, []);
     assert.equal(value, "Hello teh world");
+});
+
+test("browser refusal leaves the draft unchanged and restores the original caret without a fallback write", async () => {
+    const { requests, writes, value, selection } = await scenario({ select: false, rejectInsert: true });
+    assert.equal(requests.length, 1);
+    assert.deepEqual(writes, []);
+    assert.equal(value, "Hello teh world");
+    assert.deepEqual(selection, [6, 6, "backward"]);
 });
