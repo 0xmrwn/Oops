@@ -110,6 +110,13 @@ import OopsCore
     /// Corrects the focused draft, takes the last correction back or puts it back (`press(on:)`), or
     /// cancels the running correction. `inTryOnly` is Try's own button, which never corrects another app's draft.
     func correct(inTryOnly: Bool = false) {
+        #if DEBUG
+        if !inTryOnly, ZenCompanionBridge.socketPath != nil,
+           NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ZenCompanionBridge.bundleID {
+            preferences.status = "Use the Oops extension shortcut in Zen."
+            return
+        }
+        #endif
         preferences.status = "Correction requested."
         if task != nil { cancel(); return }
         guard holdDrop() else { preferences.status = Self.dropTaken; return }
