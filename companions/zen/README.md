@@ -34,7 +34,8 @@ is installed automatically or available in a release build.
   host manifest directory. Use type `stdio`, the absolute helper path and
   `allowed_extensions: ["zen-companion@oops.mrwn"]`. Confirm the manifest directory on the
   actual Zen build before testing; this draft does not install or overwrite any host manifest.
-- Load this directory as a temporary extension. Bind its extension command in browser
+- Copy only manifest.json and the three JavaScript files into a clean directory, then load it as a
+  temporary extension. Do not package the helper, tests, or socket config with the extension. Bind its extension command in browser
   extension shortcut settings; no default chord is assigned.
 
 Run the pure-JavaScript eligibility tests with `node --test companions/zen/proof.test.cjs`.
@@ -46,4 +47,5 @@ hidden, frame and shadow-root targets. Use synthetic text and a stub provider. R
 leave the field untouched and make zero stub calls. Change focus, selection and draft during
 a delayed stub response and check that nothing changes. Test Zen's actual socket connection,
 browser action and shortcut, input handling and undo. Programmatic undo is not yet verified.
-No installation, release packaging, or real Zen check has been performed.
+No installation, release packaging, or real Zen check has been performed. A signed distribution
+must provide Mozilla's data collection declaration for the actual provider routing.
