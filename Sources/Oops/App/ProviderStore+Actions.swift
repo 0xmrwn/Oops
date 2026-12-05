@@ -80,6 +80,7 @@ extension ProviderStore {
 
     /// The agent's model: the chosen one while Claude Code lists it, else its preferred, else its first.
     func agentModel(_ run: ActionAgentRun) -> CatalogModel? {
+        guard !run.usesCodex else { return nil }
         let models = agentModels
         return models.first { $0.id == run.model } ?? models.first { ModelSelection.preferredClaude.contains($0.id) } ?? models.first
     }
@@ -94,7 +95,7 @@ extension ProviderStore {
         case .agent:
             let model = agentModel(runsWith.agent)
             return .agent(model: model?.name, effort: model.flatMap { ModelSelection.nearestEffort(runsWith.agent.effort, in: $0) },
-                          runsWith.agent, problem: agentProblem)
+                          runsWith.agent, problem: runsWith.agent.usesCodex ? codexProblem : agentProblem)
         }
     }
 }

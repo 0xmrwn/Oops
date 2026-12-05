@@ -2,6 +2,19 @@ import XCTest
 @testable import OopsCore
 
 final class CodexAgentTests: XCTestCase {
+    func testOlderActionsStillUseClaudeAndCodexDoesNotClaimClaudeTools() throws {
+        let legacy = Data(#"{"searchWeb":true,"runCommands":true,"usesSetup":true}"#.utf8)
+        var run = try JSONDecoder().decode(ActionAgentRun.self, from: legacy)
+        XCTAssertFalse(run.usesCodex)
+        run.harness = .codex
+        let restored = try JSONDecoder().decode(ActionAgentRun.self, from: JSONEncoder().encode(run))
+        XCTAssertEqual(restored, run)
+        let summary = ActionRunSummary.agent(model: "Not a Codex model", effort: "high", restored, problem: nil)
+        XCTAssertEqual(summary.provider, "Codex CLI")
+        XCTAssertEqual(summary.text, "Codex CLI")
+        XCTAssertEqual(summary.permissions, [])
+    }
+
     func testOneShotArguments() {
         let dir = URL(fileURLWithPath: "/tmp/agent folder")
         let schema = dir.appendingPathComponent("schema.json")

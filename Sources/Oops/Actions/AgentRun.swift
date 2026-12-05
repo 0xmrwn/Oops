@@ -129,7 +129,7 @@ import OopsCore
         held = nil; copyable = nil; kept = nil; failure = nil; snapshot = nil; finishing = nil; announced = false; unfolded = false; readyResult = nil
         progress = nil; drop.startedAt = nil; drop.name = name
         elapsed = .zero; answerWords = 0
-        row = session.row(invocation, model: session.providers.agentModel(run)?.name ?? run.model, agent: true)
+        row = session.row(invocation, model: run.usesCodex ? "Codex CLI" : session.providers.agentModel(run)?.name ?? run.model, agent: true)
         session.forgetFix()
         let task = Task { [weak self] () -> ActionOutcome in
             guard let self else { return .cancelled }
@@ -147,10 +147,12 @@ import OopsCore
         guard let session else { return .cancelled }
         defer { watch.stop() }
         do {
-            // Before anything is read: a Try run takes the Try draft or nothing, and nothing runs without Claude Code.
+            // Before anything is read: a Try run takes the Try draft or nothing, and nothing is read without a runner.
             if inTry, !session.tryDraftFocused() { throw ActionFailure(.capture, "Click into the draft, then press Run.") }
             let runner: any AgentRunning
-            do { runner = try makeRunner() } catch { throw ActionFailure.agent(error) }
+            do {
+                if run.usesCodex { runner = try session.providers.codexRunner() } else { runner = try makeRunner() }
+            } catch { throw ActionFailure.agent(error) }
             let snapshot: EditorSnapshot
             do { snapshot = try ActionSession.rewritable(await session.capture()) } catch let error where !(error is CancellationError) {
                 throw ActionFailure.capture(error)

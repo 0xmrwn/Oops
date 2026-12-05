@@ -1,6 +1,20 @@
 import Foundation
 
 public enum CodexAgent {
+    /// A filesystem lookup only: opening settings or sitting idle must not spawn Codex.
+    public static func locate(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                              environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+        let homeBins = [".local/bin", ".bun/bin", ".npm-global/bin"].map { home.appendingPathComponent($0).path }
+        let path = (environment["PATH"] ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+        let bins = path + homeBins + ["/opt/homebrew/bin", "/usr/local/bin"]
+        return bins.lazy.map { URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent("codex") }
+            .first { url in
+                var directory: ObjCBool = false
+                return FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) && !directory.boolValue
+                    && FileManager.default.isExecutableFile(atPath: url.path)
+            }
+    }
+
     static func arguments(folder: URL, schema: URL, output: URL) -> [String] {
         ["--ask-for-approval", "never", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
          "--skip-git-repo-check", "--sandbox", "read-only", "--json", "--color", "never",
@@ -42,8 +56,16 @@ public struct CodexAgentRunner: AgentRunning {
         try data.write(to: schema, options: .atomic)
         try Task.checkCancellation()
         let flags = CodexAgent.arguments(folder: folder.url, schema: schema, output: output)
-        let process = try ClaudeAgentProcess(executable: executable, arguments: flags, folder: folder.url,
-                                             environment: environment.hostEnvironment, providerPrefixes: [])
+        var childEnvironment = environment.hostEnvironment
+        let inheritedPath = childEnvironment["PATH"] ?? "/usr/bin:/bin"
+        childEnvironment["PATH"] = executable.deletingLastPathComponent().path + ":" + inheritedPath
+        let process: ClaudeAgentProcess
+        do {
+            process = try ClaudeAgentProcess(executable: executable, arguments: flags, folder: folder.url,
+                                             environment: childEnvironment, providerPrefixes: [])
+        } catch {
+            throw CorrectionError.failure(.setup, "Oops couldn’t start the Codex CLI. Check its installation in Terminal.")
+        }
         process.send(request.instructions + "\n\n" + request.input)
         updates.yield(.step(.starting))
         let answer: String
@@ -54,7 +76,10 @@ public struct CodexAgentRunner: AgentRunning {
                     try Task.checkCancellation()
                     if let step = events.read(line) { updates.yield(.step(step)) }
                 }
-                guard events.succeeded, try await process.succeeded() else { throw ClaudeAgentError.stopped }
+                let exitedSuccessfully = try await process.succeeded()
+                guard events.succeeded, exitedSuccessfully else {
+                    throw try await Self.failure(process)
+                }
                 return try Self.readAnswer(output)
             }
         } catch {
@@ -65,6 +90,15 @@ public struct CodexAgentRunner: AgentRunning {
         try Task.checkCancellation()
         updates.yield(.step(.done))
         updates.yield(.answer(answer))
+    }
+
+    private static func failure(_ process: ClaudeAgentProcess) async throws -> any Error {
+        let diagnostic = try await process.diagnostics().lowercased()
+        if diagnostic.contains("not logged in") || diagnostic.contains("unauthorized") || diagnostic.contains("authentication required") {
+            return CorrectionError.failure(.signIn, "Sign in with codex login in Terminal, then try the action again.")
+        }
+        if diagnostic.contains("sandbox") { return ClaudeAgentError.sandboxUnavailable }
+        return ClaudeAgentError.stopped
     }
 
     private static func readAnswer(_ output: URL) throws -> String {

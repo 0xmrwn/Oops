@@ -84,6 +84,11 @@ final class ClaudeAgentProcess: @unchecked Sendable {
         return process.terminationReason == .exit && process.terminationStatus == 0
     }
 
+    func diagnostics() async throws -> String {
+        while !drained.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        return errorTail
+    }
+
     var errorTail: String { tail.withLock { String(decoding: $0, as: UTF8.self) } }
 
     func exitError() async throws -> ClaudeAgentError {
