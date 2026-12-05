@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum CodexAgent {
@@ -20,12 +21,6 @@ public enum CodexAgent {
         URL.applicationSupportDirectory.appendingPathComponent("Oops/Codex", isDirectory: true)
     }
 
-    public static func loginCommand(executable: URL, home: URL = CodexAgent.home) -> String {
-        func quote(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let directory = quote(home.path)
-        return "/bin/mkdir -p -m 700 \(directory) && CODEX_HOME=\(directory) \(quote(executable.path)) login"
-    }
-
     static func arguments(catalog: URL) throws -> [String] {
         ["app-server", "--listen", "stdio://", "--strict-config", "--disable", "remote_control",
          "--disable", "shell_tool", "--disable", "apps", "--disable", "plugins", "--disable", "multi_agent",
@@ -35,7 +30,7 @@ public enum CodexAgent {
          "--enable", "skip_host_skill_discovery", "--enable", "omit_skill_descriptions", "--config", "web_search=\"disabled\"",
          "--config", "approval_policy=\"never\"", "--config", "project_doc_max_bytes=0",
          "--config", "tools.experimental_request_user_input.enabled=false", "--config", "tools.update_plan.enabled=false",
-         "--config", "model_catalog_json=" + (try tomlString(catalog.path))]
+         "--config", "cli_auth_credentials_store=\"file\"", "--config", "model_catalog_json=" + (try tomlString(catalog.path))]
     }
 
     private static func tomlString(_ value: String) throws -> String {
@@ -74,7 +69,8 @@ public struct CodexAgentRunner: AgentRunning {
         guard CodexActionPolicy.permitsLocalConfiguration() else {
             throw CorrectionError.failure(.setup, "Oops can’t verify isolation with this Mac’s managed Codex settings. No text was sent.")
         }
-        try prepareHome()
+        let profileLock = try CodexProfile.acquire(codexHome)
+        defer { close(profileLock) }
         let folder = try ClaudeAgentFolder.make(in: environment.runs, skills: nil)
         defer { folder.remove() }
         let catalog = folder.url.appendingPathComponent("catalog.json")
@@ -123,17 +119,5 @@ public struct CodexAgentRunner: AgentRunning {
         try Task.checkCancellation()
         updates.yield(.step(.done))
         updates.yield(.answer(answer))
-    }
-
-    private func prepareHome() throws {
-        let files = FileManager.default
-        try files.createDirectory(at: codexHome, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let root = try codexHome.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard root.isDirectory == true, root.isSymbolicLink != true else { throw ClaudeAgentError.sandboxUnavailable }
-        for name in ["config.toml", "environments.toml", "AGENTS.override.md", "AGENTS.md"] {
-            guard !files.fileExists(atPath: codexHome.appendingPathComponent(name).path) else {
-                throw CorrectionError.failure(.setup, "Oops needs a Codex home without custom settings or agent instructions. Check its setup in Providers.")
-            }
-        }
     }
 }

@@ -17,10 +17,20 @@ final class CodexAgentTests: XCTestCase {
 
     func testLoginCommandQuotesTheResolvedExecutable() {
         let executable = URL(fileURLWithPath: "/opt/My Tools/codex")
-        let home = URL(fileURLWithPath: "/Users/O'Neil/Oops Codex")
-        let command = CodexAgent.loginCommand(executable: executable, home: home)
-        XCTAssertTrue(command.hasSuffix("'/opt/My Tools/codex' login"))
-        XCTAssertTrue(command.contains("CODEX_HOME='/Users/O'\\''Neil/Oops Codex'"))
+        let launcher = URL(fileURLWithPath: "/Users/O'Neil/Oops")
+        let command = CodexLogin.command(launcher: launcher, executable: executable)
+        XCTAssertTrue(command.hasSuffix("--oops-codex-login '/opt/My Tools/codex'"))
+        XCTAssertTrue(command.hasPrefix("'/Users/O'\\''Neil/Oops'"))
+    }
+
+    func testProfileLockExcludesAnotherActionOrSignIn() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let first = try CodexProfile.acquire(home)
+        XCTAssertThrowsError(try CodexProfile.acquire(home))
+        close(first)
+        let again = try CodexProfile.acquire(home)
+        close(again)
     }
 
     func testTerminalAuthFailureIsRecognizedWithoutStderr() {

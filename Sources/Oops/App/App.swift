@@ -145,6 +145,9 @@ import OopsCore
 
 @main enum OopsMain {
     @MainActor static func main() {
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == CodexLogin.argument {
+            CodexLogin.run(executable: CommandLine.arguments[2])
+        }
         signal(SIGPIPE, SIG_IGN)
         KeychainPrompts.disallow()
         // Tooltips carry the explanations Settings no longer prints (the ⓘ marks): half a second,

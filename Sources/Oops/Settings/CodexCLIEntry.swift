@@ -16,10 +16,10 @@ struct CodexCLIEntry: View {
             }
             Spacer(minLength: 8)
             if let problem = store.codexProblem { StatusBadge(problem, ok: false) }
-            if let executable = CodexAgent.locate() {
+            if let executable = CodexAgent.locate(), let launcher = Bundle.main.executableURL {
                 Button("Copy Sign-in Command") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(CodexAgent.loginCommand(executable: executable), forType: .string)
+                    NSPasteboard.general.setString(CodexLogin.command(launcher: launcher, executable: executable), forType: .string)
                 }
                 .buttonStyle(.settingsGlass)
             }
