@@ -20,9 +20,10 @@ public enum CodexAgent {
         URL.applicationSupportDirectory.appendingPathComponent("Oops/Codex", isDirectory: true)
     }
 
-    public static var loginCommand: String {
-        let quoted = home.path.replacingOccurrences(of: "'", with: "'\\''")
-        return "mkdir -p -m 700 '\(quoted)' && CODEX_HOME='\(quoted)' codex login"
+    public static func loginCommand(executable: URL, home: URL = CodexAgent.home) -> String {
+        func quote(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let directory = quote(home.path)
+        return "/bin/mkdir -p -m 700 \(directory) && CODEX_HOME=\(directory) \(quote(executable.path)) login"
     }
 
     static func arguments(folder: URL, schema: URL, output: URL) -> [String] {
@@ -97,7 +98,7 @@ public struct CodexAgentRunner: AgentRunning {
                 }
                 let exitedSuccessfully = try await process.succeeded()
                 guard events.succeeded, exitedSuccessfully else {
-                    throw try await Self.failure(process)
+                    throw try await Self.failure(process, terminalFailure: events.failure)
                 }
                 return try Self.readAnswer(output)
             }
@@ -123,13 +124,19 @@ public struct CodexAgentRunner: AgentRunning {
         }
     }
 
-    private static func failure(_ process: ClaudeAgentProcess) async throws -> any Error {
-        let diagnostic = try await process.diagnostics().lowercased()
-        if diagnostic.contains("not logged in") || diagnostic.contains("unauthorized") || diagnostic.contains("authentication required") {
-            return CorrectionError.failure(.signIn, "Use the Codex CLI sign-in command in Providers, then try the action again.")
+    private static func failure(_ process: ClaudeAgentProcess, terminalFailure: CodexAgentEvents.Failure?) async throws -> any Error {
+        let kind: CodexAgentEvents.Failure?
+        if let terminalFailure, terminalFailure != .other {
+            kind = terminalFailure
+        } else {
+            kind = CodexAgentEvents.Failure.classify(try await process.diagnostics())
         }
-        if diagnostic.contains("sandbox") { return ClaudeAgentError.sandboxUnavailable }
-        return ClaudeAgentError.stopped
+        switch kind {
+        case .signIn?:
+            return CorrectionError.failure(.signIn, "Use the Codex CLI sign-in command in Providers, then try the action again.")
+        case .sandbox?: return ClaudeAgentError.sandboxUnavailable
+        default: return ClaudeAgentError.stopped
+        }
     }
 
     private static func readAnswer(_ output: URL) throws -> String {

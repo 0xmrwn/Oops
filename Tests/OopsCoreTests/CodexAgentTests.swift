@@ -15,6 +15,21 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertEqual(summary.permissions, [])
     }
 
+    func testLoginCommandQuotesTheResolvedExecutable() {
+        let executable = URL(fileURLWithPath: "/opt/My Tools/codex")
+        let home = URL(fileURLWithPath: "/Users/O'Neil/Oops Codex")
+        let command = CodexAgent.loginCommand(executable: executable, home: home)
+        XCTAssertTrue(command.hasSuffix("'/opt/My Tools/codex' login"))
+        XCTAssertTrue(command.contains("CODEX_HOME='/Users/O'\\''Neil/Oops Codex'"))
+    }
+
+    func testTerminalAuthFailureIsRecognizedWithoutStderr() {
+        var events = CodexAgentEvents()
+        _ = events.read(Data(#"{"type":"turn.failed","error":{"message":"401 Unauthorized"}}"#.utf8))
+        XCTAssertEqual(events.failure, .signIn)
+        XCTAssertFalse(events.succeeded)
+    }
+
     func testOneShotArguments() {
         let dir = URL(fileURLWithPath: "/tmp/agent folder")
         let schema = dir.appendingPathComponent("schema.json")
