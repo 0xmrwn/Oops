@@ -10,12 +10,12 @@ extension EditorAccess {
 
     /// Why this field's text can't be corrected, or nil when it can.
     nonisolated func refusal(_ element: AXUIElement, field: (role: String, subrole: String?), strategy: CaptureStrategy,
-                             value: String, webContent: Bool) -> CorrectionError? {
+                             value: String, webContent: Bool, checkGeckoMenu: Bool = true) -> CorrectionError? {
         // Marked text isn't the person's yet, and pasting under it breaks the composition.
         if composing(element) { return .message(Self.composingMessage) }
         if field.role != kAXTextAreaRole, SensitiveField.isMasked(value) { return .message(Self.secureFieldMessage) }
         // Gecko's Cut state doesn't depend on value offsets, so it counts for a marker-backed field too.
-        if strategy != .markers && readOnly(element, webContent: webContent) || webContent && geckoReadOnly(element, role: field.role) {
+        if strategy != .markers && readOnly(element, webContent: webContent) || checkGeckoMenu && webContent && geckoReadOnly(element, role: field.role) {
             return .message("This text is read-only, so there’s no draft to correct. Click into a field you can edit.")
         }
         return nil
