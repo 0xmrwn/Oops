@@ -105,11 +105,13 @@ public struct CodexAgentRunner: AgentRunning {
                     case .thinking: updates.yield(.step(.thinking))
                     case .completed(let raw):
                         process.closeInput()
-                        guard try await process.succeeded() else { throw ClaudeAgentError.stopped }
+                        guard try await process.succeeded() else {
+                            throw CorrectionError.message("Codex CLI returned an answer but didn’t exit cleanly. Nothing was changed.")
+                        }
                         return raw
                     }
                 }
-                throw CodexActionSession.failure(try await process.diagnostics())
+                throw CodexActionSession.failure(try await process.diagnostics(), fallback: session.stoppedBeforeCompletion)
             }
         } catch {
             await process.end(grace: environment.grace)

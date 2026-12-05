@@ -34,7 +34,7 @@ final class CodexAgentTests: XCTestCase {
     }
 
     func testTerminalAuthFailureIsRecognizedWithoutStderr() {
-        XCTAssertEqual((CodexActionSession.failure("401 Unauthorized") as? CorrectionError)?.reason, .signIn)
+        XCTAssertEqual((CodexActionSession.failure("401 Unauthorized", fallback: "Unexpected failure.") as? CorrectionError)?.reason, .signIn)
     }
 
     func testAccountProofRejectsManagedUnknownAndSignedOutStates() throws {
@@ -56,6 +56,32 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertTrue(flags.contains("model_catalog_json=\"/tmp/agent folder/catalog.json\""))
         XCTAssertFalse(flags.contains("--remote"))
         XCTAssertFalse(flags.contains("daemon"))
+    }
+
+    func testTurnRejectionAndFailureDoNotShowProviderDetails() throws {
+        let request = ClaudeAgentRequest(run: .init(), instructions: "Rewrite", input: "synthetic draft")
+        var session = CodexActionSession(folder: URL(fileURLWithPath: "/tmp/run"))
+        let prefix = [
+            #"{"id":1,"result":{"userAgent":"oops/0.174.0 fixture"}}"#,
+            #"{"id":2,"result":{"account":{"type":"apiKey"}}}"#,
+            #"{"id":3,"result":{"thread":{"id":"fixture","ephemeral":true},"cwd":"/tmp/run","model":"gpt-5.5","modelProvider":"openai","approvalPolicy":"never","instructionSources":[],"sandbox":{"type":"readOnly","networkAccess":false}}}"#,
+            #"{"id":4,"result":{"account":{"type":"apiKey"}}}"#,
+        ]
+        for line in prefix { _ = try session.receive(Data(line.utf8), request: request) }
+        XCTAssertEqual(session.stoppedBeforeCompletion, "Codex CLI closed before it accepted the action.")
+        var rejected = session
+        let rejection = #"{"id":5,"error":{"message":"private fixture detail"}}"#
+        XCTAssertThrowsError(try rejected.receive(Data(rejection.utf8), request: request)) {
+            XCTAssertEqual($0.localizedDescription, "Codex CLI rejected the action before it started. Nothing was changed.")
+        }
+
+        let accepted = #"{"id":5,"result":{"turn":{"id":"turn-1"}}}"#
+        _ = try session.receive(Data(accepted.utf8), request: request)
+        XCTAssertEqual(session.stoppedBeforeCompletion, "Codex CLI closed before the action finished.")
+        let failed = #"{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"turn-1","status":"failed","error":{"message":"private fixture detail"}}}}"#
+        XCTAssertThrowsError(try session.receive(Data(failed.utf8), request: request)) {
+            XCTAssertEqual($0.localizedDescription, "The Codex action didn’t complete. Nothing was changed.")
+        }
     }
 
     func testManagedAccountChangeStopsBeforeSendingTheDraft() throws {
@@ -97,7 +123,9 @@ final class CodexAgentTests: XCTestCase {
         do {
             _ = try await exercise(trailer: "exit 1")
             XCTFail("Expected failure")
-        } catch { XCTAssertEqual(error as? ClaudeAgentError, .stopped) }
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "Codex CLI returned an answer but didn’t exit cleanly. Nothing was changed.")
+        }
     }
 
     func testTimeoutReapsTheProcess() async throws {

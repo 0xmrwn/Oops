@@ -14,22 +14,45 @@ struct CodexActionSession {
         case none, send(String), thinking, completed(String)
     }
 
+    var stoppedBeforeCompletion: String {
+        switch next {
+        case 1: "Codex CLI closed before it finished starting."
+        case 2, 4: "Codex CLI closed before it verified the account."
+        case 3: "Codex CLI closed before it opened an isolated session."
+        case 5: "Codex CLI closed before it accepted the action."
+        default: "Codex CLI closed before the action finished."
+        }
+    }
+
+    private var requestRejected: String {
+        switch next {
+        case 1: "Codex CLI rejected startup."
+        case 2, 4: "Codex CLI couldn’t verify the account."
+        case 3: "Codex CLI couldn’t open an isolated session."
+        default: "Codex CLI rejected the action before it started."
+        }
+    }
+
+    private static let invalidReply = CorrectionError.message(
+        "Codex CLI sent an unexpected reply. Nothing was changed."
+    )
+
     mutating func receive(_ line: Data, request: ClaudeAgentRequest) throws -> Step {
-        guard let event = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { throw ClaudeAgentError.stopped }
+        guard let event = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { throw Self.invalidReply }
         if let method = event["method"] as? String {
             if event["id"] != nil { throw ClaudeAgentError.sandboxUnavailable }
             let params = event["params"] as? [String: Any] ?? [:]
             if next == 5, let thread, params["threadId"] as? String == thread {
                 earlyBytes += line.count
-                guard early.count < 256, earlyBytes <= 256_000 else { throw ClaudeAgentError.stopped }
+                guard early.count < 256, earlyBytes <= 256_000 else { throw Self.invalidReply }
                 early.append(line)
                 return .none
             }
             return try notification(method, params: params)
         }
-        guard event["id"] as? Int == next else { throw ClaudeAgentError.stopped }
+        guard event["id"] as? Int == next else { throw Self.invalidReply }
         guard let result = event["result"] as? [String: Any] else {
-            throw Self.failure((event["error"] as? [String: Any])?["message"] as? String)
+            throw Self.failure((event["error"] as? [String: Any])?["message"] as? String, fallback: requestRejected)
         }
         next += 1
         switch next {
@@ -62,7 +85,7 @@ struct CodexActionSession {
             ]))
         case 6:
             guard let value = result["turn"] as? [String: Any], let id = value["id"] as? String, !id.isEmpty else {
-                throw ClaudeAgentError.stopped
+                throw Self.invalidReply
             }
             turn = id
             let pending = early
@@ -71,7 +94,7 @@ struct CodexActionSession {
                 if case let .completed(answer) = try receive(line, request: request) { return .completed(answer) }
             }
             return .thinking
-        default: throw ClaudeAgentError.stopped
+        default: throw Self.invalidReply
         }
     }
 
@@ -87,7 +110,7 @@ struct CodexActionSession {
         }
         if method == "turn/completed", let value = params["turn"] as? [String: Any], value["id"] as? String == turn {
             guard value["status"] as? String == "completed" else {
-                throw Self.failure((value["error"] as? [String: Any])?["message"] as? String)
+                throw Self.failure((value["error"] as? [String: Any])?["message"] as? String, fallback: "The Codex action didn’t complete.")
             }
             guard let items = value["items"] as? [[String: Any]], items.allSatisfy({ row in
                 (row["type"] as? String).map(allowed.contains) == true
@@ -113,11 +136,11 @@ struct CodexActionSession {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func failure(_ message: String?) -> any Error {
+    static func failure(_ message: String?, fallback: String) -> any Error {
         switch CodexAgentFailure.classify(message) {
         case .signIn: CorrectionError.failure(.signIn, "Use the Codex CLI sign-in command in Providers, then try the action again.")
         case .sandbox: ClaudeAgentError.sandboxUnavailable
-        case .other: ClaudeAgentError.stopped
+        case .other: CorrectionError.message(fallback + " Nothing was changed.")
         }
     }
 }
