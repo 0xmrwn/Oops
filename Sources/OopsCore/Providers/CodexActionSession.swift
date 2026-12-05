@@ -152,7 +152,7 @@ struct CodexActionSession {
         default:
             break
         }
-        switch CodexAgentFailure.classify(message) {
+        return switch CodexAgentFailure.classify(message) {
         case .signIn: CorrectionError.failure(.signIn, "Use the Codex CLI sign-in command in Providers, then try the action again.")
         case .sandbox: ClaudeAgentError.sandboxUnavailable
         case .other: CorrectionError.message(fallback + " Nothing was changed.")
