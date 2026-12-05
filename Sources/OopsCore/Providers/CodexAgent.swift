@@ -26,7 +26,7 @@ public enum CodexAgent {
         return "/bin/mkdir -p -m 700 \(directory) && CODEX_HOME=\(directory) \(quote(executable.path)) login"
     }
 
-    static func arguments(folder: URL, schema: URL, output: URL) -> [String] {
+    static func arguments(folder: URL, schema: URL, output: URL, catalog: URL) throws -> [String] {
         ["--ask-for-approval", "never", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
          "--skip-git-repo-check", "--sandbox", "read-only", "--json", "--color", "never",
          "--cd", folder.path, "--output-schema", schema.path, "--output-last-message", output.path,
@@ -36,7 +36,14 @@ public enum CodexAgent {
          "--disable", "tool_suggest", "--disable", "deferred_executor", "--disable", "skill_search",
          "--enable", "skip_host_skill_discovery", "--enable", "omit_skill_descriptions", "--config", "web_search=\"disabled\"",
          "--config", "approval_policy=\"never\"", "--config", "project_doc_max_bytes=0",
-         "--config", "tools.experimental_request_user_input.enabled=false", "--config", "tools.update_plan.enabled=false", "-"]
+         "--config", "tools.experimental_request_user_input.enabled=false", "--config", "tools.update_plan.enabled=false",
+         "--model", CodexActionPolicy.model, "--config", "model_catalog_json=" + (try Self.tomlString(catalog.path)), "-"]
+    }
+
+    private static func tomlString(_ value: String) throws -> String {
+        // JSON string escaping is valid for this absolute path when slashes aren't escaped.
+        let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes])
+        return String(decoding: data, as: UTF8.self)
     }
 }
 
@@ -66,18 +73,26 @@ public struct CodexAgentRunner: AgentRunning {
 
     private func perform(_ request: ClaudeAgentRequest, updates: AsyncThrowingStream<ClaudeAgentUpdate, Error>.Continuation) async throws {
         guard environment.sandboxAvailable() else { throw ClaudeAgentError.sandboxUnavailable }
+        guard CodexActionPolicy.permitsLocalConfiguration() else {
+            throw CorrectionError.failure(.setup, "Oops can’t verify isolation with this Mac’s managed Codex settings. No text was sent.")
+        }
         try prepareHome()
         let folder = try ClaudeAgentFolder.make(in: environment.runs, skills: nil)
         defer { folder.remove() }
         let schema = folder.url.appendingPathComponent("schema.json")
         let output = folder.url.appendingPathComponent("answer.json")
+        let catalog = folder.url.appendingPathComponent("catalog.json")
         let data = try JSONSerialization.data(withJSONObject: ActionPrompt.schema)
         try data.write(to: schema, options: .atomic)
+        try Data(CodexActionPolicy.catalog.utf8).write(to: catalog, options: .atomic)
         try Task.checkCancellation()
-        let flags = CodexAgent.arguments(folder: folder.url, schema: schema, output: output)
+        let flags = try CodexAgent.arguments(folder: folder.url, schema: schema, output: output, catalog: catalog)
         var childEnvironment = environment.hostEnvironment
         let inheritedPath = childEnvironment["PATH"] ?? "/usr/bin:/bin"
         childEnvironment["PATH"] = executable.deletingLastPathComponent().path + ":" + inheritedPath
+        try await CodexActionPolicy.checkVersion(executable: executable, folder: folder.url, environment: childEnvironment,
+                                                home: codexHome, grace: environment.grace)
+        try Task.checkCancellation()
         let process: ClaudeAgentProcess
         do {
             process = try ClaudeAgentProcess(executable: executable, arguments: flags, folder: folder.url,

@@ -1,0 +1,58 @@
+import CoreFoundation
+import Foundation
+
+/// Narrow compatibility contract for the CLI's externally observable behavior.
+enum CodexActionPolicy {
+    static let version = "codex-cli 0.174.0"
+    static let model = "gpt-5.5"
+
+    /// Some tools are selected by model metadata, even when their corresponding features are disabled.
+    static let catalog = """
+    {"models":[{"slug":"\(model)","display_name":"Codex for Oops","supported_reasoning_levels":[],
+    "shell_type":"disabled","visibility":"list","supported_in_api":true,"priority":0,
+    "include_apps_usage_instructions":false,"support_verbosity":false,"apply_patch_tool_type":null,
+    "truncation_policy":{"mode":"tokens","limit":10000},"experimental_supported_tools":[],
+    "input_modalities":["text"],"tool_mode":"direct",
+    "base_instructions":"Perform the requested text transformation and return the result in the given schema."}]}
+    """
+
+    static func permitsLocalConfiguration() -> Bool {
+        // Administrator settings can outrank CLI arguments. Do not start a run on those installations.
+        let files = FileManager.default
+        do {
+            _ = try files.attributesOfItem(atPath: "/etc/codex")
+            return false
+        } catch let error as NSError {
+            guard error.domain == NSCocoaErrorDomain, error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError else {
+                return false
+            }
+        }
+        let domain = "com.openai.codex" as CFString
+        return !CFPreferencesAppValueIsForced("config_toml_base64" as CFString, domain)
+            && !CFPreferencesAppValueIsForced("requirements_toml_base64" as CFString, domain)
+    }
+
+    static func checkVersion(executable: URL, folder: URL, environment: [String: String], home: URL, grace: Duration) async throws {
+        let process = try ClaudeAgentProcess(executable: executable, arguments: ["--version"], folder: folder,
+                                             environment: environment, providerPrefixes: [], extraEnvironment: ["CODEX_HOME": home.path])
+        process.send("")
+        do {
+            let timeout = CorrectionError.failure(.setup, "The Codex CLI version check timed out. No text was sent.")
+            try await withDeadline(.seconds(3), orThrow: timeout) {
+                var reported = [String]()
+                for try await line in process.lines {
+                    let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty { reported.append(text) }
+                }
+                let success = try await process.succeeded()
+                guard success, reported == [version] else {
+                    throw CorrectionError.failure(.setup, "Oops currently supports Codex CLI 0.174.0. No text was sent.")
+                }
+            }
+        } catch {
+            await process.end(grace: grace)
+            throw error
+        }
+        await process.end(grace: grace)
+    }
+}

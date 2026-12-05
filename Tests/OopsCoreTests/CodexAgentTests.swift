@@ -30,11 +30,12 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertFalse(events.succeeded)
     }
 
-    func testOneShotArguments() {
+    func testOneShotArguments() throws {
         let dir = URL(fileURLWithPath: "/tmp/agent folder")
         let schema = dir.appendingPathComponent("schema.json")
         let output = dir.appendingPathComponent("answer.json")
-        let flags = CodexAgent.arguments(folder: dir, schema: schema, output: output)
+        let catalog = dir.appendingPathComponent("catalog.json")
+        let flags = try CodexAgent.arguments(folder: dir, schema: schema, output: output, catalog: catalog)
         XCTAssertEqual(Array(flags.prefix(4)), ["--ask-for-approval", "never", "exec", "--ephemeral"])
         XCTAssertTrue(flags.contains("--ignore-user-config"))
         XCTAssertTrue(flags.contains("--ignore-rules"))
@@ -42,6 +43,8 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertTrue(flags.contains("shell_tool"))
         XCTAssertTrue(flags.contains(schema.path))
         XCTAssertTrue(flags.contains(output.path))
+        XCTAssertTrue(flags.contains("model_catalog_json=\"/tmp/agent folder/catalog.json\""))
+        XCTAssertTrue(flags.contains(CodexActionPolicy.model))
         XCTAssertFalse(flags.contains("--remote"))
         XCTAssertFalse(flags.contains("app-server"))
         XCTAssertEqual(flags.last, "-")
@@ -78,7 +81,27 @@ final class CodexAgentTests: XCTestCase {
         } catch { XCTAssertEqual(error as? ClaudeAgentError, .timedOut) }
     }
 
-    private func exercise(trailer: String = "", limit: Duration = .seconds(5)) async throws -> [ClaudeAgentUpdate] {
+    func testMalformedOutputDoesNotReturnAnAnswer() async throws {
+        do {
+            _ = try await exercise(trailer: #"printf '%s' '{"oops":"invalid"}' > answer.json"#)
+            XCTFail("Expected failure")
+        } catch { XCTAssertEqual(error as? ActionOutputError, .malformed) }
+    }
+
+    func testCancellationReapsTheLiveProcess() async throws {
+        let updates = try await exercise(trailer: "exec /bin/sleep 600", cancel: true)
+        XCTAssertFalse(updates.contains(.step(.done)))
+    }
+
+    func testUnauditedVersionNeverReceivesTheDraft() async throws {
+        do {
+            _ = try await exercise(version: "codex-cli 0.175.0")
+            XCTFail("Expected failure")
+        } catch { XCTAssertEqual((error as? CorrectionError)?.reason, .setup) }
+    }
+
+    private func exercise(trailer: String = "", limit: Duration = .seconds(5), cancel: Bool = false,
+                          version: String = CodexActionPolicy.version) async throws -> [ClaudeAgentUpdate] {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let runs = root.appendingPathComponent("runs")
@@ -88,6 +111,10 @@ final class CodexAgentTests: XCTestCase {
         defer { try? files.removeItem(at: root) }
         let script = #"""
         #!/bin/sh
+        if [ "$1" = "--version" ]; then
+          echo '\#(version)'
+          exit 0
+        fi
         /bin/cat >/dev/null
         printf '%s\n' "$$" > ../receipt.tmp
         /bin/mv ../receipt.tmp ../../receipt
@@ -104,6 +131,34 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: receipt.path))
         var updates = [ClaudeAgentUpdate]()
         let request = ClaudeAgentRequest(run: .init(), instructions: "Rewrite", input: "<draft>example</draft>")
+        if cancel {
+            let consumer = Task {
+                var captured = [ClaudeAgentUpdate]()
+                for try await update in runner.run(request) { captured.append(update) }
+                return captured
+            }
+            do {
+                try await withDeadline(.seconds(3), orThrow: ClaudeAgentError.timedOut) {
+                    while !FileManager.default.fileExists(atPath: receipt.path) { try await Task.sleep(for: .milliseconds(10)) }
+                }
+            } catch {
+                consumer.cancel()
+                throw error
+            }
+            consumer.cancel()
+            let captured = await consumer.result
+            try await withDeadline(.seconds(3), orThrow: ClaudeAgentError.timedOut) {
+                while (try? FileManager.default.contentsOfDirectory(atPath: runs.path).isEmpty) != true {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            try assertClean()
+            switch captured {
+            case .success(let events): return events
+            case .failure(let error) where error is CancellationError: return []
+            case .failure(let error): throw error
+            }
+        }
         do {
             for try await update in runner.run(request) { updates.append(update) }
         } catch {
@@ -111,7 +166,12 @@ final class CodexAgentTests: XCTestCase {
                 if case .answer = $0 { return true }
                 return false
             })
-            try assertClean()
+            if version == CodexActionPolicy.version {
+                try assertClean()
+            } else {
+                XCTAssertFalse(files.fileExists(atPath: receipt.path))
+                XCTAssertEqual(try files.contentsOfDirectory(atPath: runs.path), [])
+            }
             throw error
         }
         try assertClean()
