@@ -15,21 +15,38 @@ public enum CodexAgent {
             }
     }
 
+    /// Separate from the normal Codex home so its global AGENTS.md is never included in an Oops request.
+    public static var home: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("Oops/Codex", isDirectory: true)
+    }
+
+    public static var loginCommand: String {
+        let quoted = home.path.replacingOccurrences(of: "'", with: "'\\''")
+        return "mkdir -p -m 700 '\(quoted)' && CODEX_HOME='\(quoted)' codex login"
+    }
+
     static func arguments(folder: URL, schema: URL, output: URL) -> [String] {
         ["--ask-for-approval", "never", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
          "--skip-git-repo-check", "--sandbox", "read-only", "--json", "--color", "never",
          "--cd", folder.path, "--output-schema", schema.path, "--output-last-message", output.path,
          "--disable", "shell_tool", "--disable", "apps", "--disable", "plugins", "--disable", "multi_agent",
-         "--disable", "image_generation", "--config", "web_search=\"disabled\"", "-"]
+         "--disable", "image_generation", "--disable", "hooks", "--disable", "goals", "--disable", "view_image",
+         "--disable", "default_mode_request_user_input", "--disable", "code_mode", "--disable", "code_mode_only",
+         "--disable", "tool_suggest", "--disable", "deferred_executor", "--disable", "skill_search",
+         "--enable", "skip_host_skill_discovery", "--enable", "omit_skill_descriptions", "--config", "web_search=\"disabled\"",
+         "--config", "approval_policy=\"never\"", "--config", "project_doc_max_bytes=0",
+         "--config", "tools.experimental_request_user_input.enabled=false", "--config", "tools.update_plan.enabled=false", "-"]
     }
 }
 
 /// A one-shot transport. The process registry stays empty until a run starts and shares the app's quit cleanup.
 public struct CodexAgentRunner: AgentRunning {
-    private let executable: URL, environment: ClaudeAgentEnvironment, limit: Duration
+    private let executable: URL, codexHome: URL, environment: ClaudeAgentEnvironment, limit: Duration
 
-    public init(executable: URL, environment: ClaudeAgentEnvironment = .live, limit: Duration = ClaudeAgent.limit) {
+    public init(executable: URL, home: URL = CodexAgent.home, environment: ClaudeAgentEnvironment = .live,
+                limit: Duration = ClaudeAgent.limit) {
         self.executable = executable
+        codexHome = home
         self.environment = environment
         self.limit = limit
     }
@@ -48,6 +65,7 @@ public struct CodexAgentRunner: AgentRunning {
 
     private func perform(_ request: ClaudeAgentRequest, updates: AsyncThrowingStream<ClaudeAgentUpdate, Error>.Continuation) async throws {
         guard environment.sandboxAvailable() else { throw ClaudeAgentError.sandboxUnavailable }
+        try prepareHome()
         let folder = try ClaudeAgentFolder.make(in: environment.runs, skills: nil)
         defer { folder.remove() }
         let schema = folder.url.appendingPathComponent("schema.json")
@@ -62,7 +80,8 @@ public struct CodexAgentRunner: AgentRunning {
         let process: ClaudeAgentProcess
         do {
             process = try ClaudeAgentProcess(executable: executable, arguments: flags, folder: folder.url,
-                                             environment: childEnvironment, providerPrefixes: [])
+                                             environment: childEnvironment, providerPrefixes: [],
+                                             extraEnvironment: ["CODEX_HOME": codexHome.path])
         } catch {
             throw CorrectionError.failure(.setup, "Oops couldn’t start the Codex CLI. Check its installation in Terminal.")
         }
@@ -92,10 +111,22 @@ public struct CodexAgentRunner: AgentRunning {
         updates.yield(.answer(answer))
     }
 
+    private func prepareHome() throws {
+        let files = FileManager.default
+        try files.createDirectory(at: codexHome, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let root = try codexHome.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard root.isDirectory == true, root.isSymbolicLink != true else { throw ClaudeAgentError.sandboxUnavailable }
+        for name in ["AGENTS.override.md", "AGENTS.md"] {
+            guard !files.fileExists(atPath: codexHome.appendingPathComponent(name).path) else {
+                throw CorrectionError.failure(.setup, "Oops needs a Codex home without custom agent instructions. Check its setup in Providers.")
+            }
+        }
+    }
+
     private static func failure(_ process: ClaudeAgentProcess) async throws -> any Error {
         let diagnostic = try await process.diagnostics().lowercased()
         if diagnostic.contains("not logged in") || diagnostic.contains("unauthorized") || diagnostic.contains("authentication required") {
-            return CorrectionError.failure(.signIn, "Sign in with codex login in Terminal, then try the action again.")
+            return CorrectionError.failure(.signIn, "Use the Codex CLI sign-in command in Providers, then try the action again.")
         }
         if diagnostic.contains("sandbox") { return ClaudeAgentError.sandboxUnavailable }
         return ClaudeAgentError.stopped

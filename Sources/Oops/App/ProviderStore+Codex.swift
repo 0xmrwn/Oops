@@ -6,7 +6,7 @@ extension ProviderStore {
 
     func codexRunner() throws -> any AgentRunning {
         guard let executable = CodexAgent.locate() else {
-            throw CorrectionError.failure(.setup, "Install the Codex CLI and run codex login in Terminal to use it for actions.")
+            throw CorrectionError.failure(.setup, "Install the Codex CLI, then use the sign-in command in Providers.")
         }
         return CodexAgentRunner(executable: executable, limit: DebugFlags.agentLimit ?? ClaudeAgent.limit)
     }

@@ -84,7 +84,7 @@ final class CodexAgentTests: XCTestCase {
         try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
         let environment = ClaudeAgentEnvironment(home: root, runs: runs, sandboxAvailable: { true },
                                                 grace: .milliseconds(50), handshake: .seconds(1))
-        let runner = CodexAgentRunner(executable: executable, environment: environment, limit: limit)
+        let runner = CodexAgentRunner(executable: executable, home: root.appendingPathComponent("home"), environment: environment, limit: limit)
         XCTAssertFalse(files.fileExists(atPath: runs.path))
         XCTAssertFalse(files.fileExists(atPath: receipt.path))
         var updates = [ClaudeAgentUpdate]()

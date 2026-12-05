@@ -12,7 +12,7 @@ final class ClaudeAgentProcess: @unchecked Sendable {
     private let remembered = Mutex<Set<ProcessTree.Member>>([])
     private static let running = Mutex<[String: ClaudeAgentProcess]>([:])
 
-    init(executable: URL, arguments: [String], folder: URL, environment: [String: String], providerPrefixes: [String] = ["CLAUDE_", "ANTHROPIC_"]) throws {
+    init(executable: URL, arguments: [String], folder: URL, environment: [String: String], providerPrefixes: [String] = ["CLAUDE_", "ANTHROPIC_"], extraEnvironment: [String: String] = [:]) throws {
         self.folder = folder
         process.executableURL = executable
         process.currentDirectoryURL = folder
@@ -21,6 +21,7 @@ final class ClaudeAgentProcess: @unchecked Sendable {
         var child = environment.filter { key, _ in
             allowed.contains(key) || key.hasPrefix("LC_") || providerPrefixes.contains { key.hasPrefix($0) }
         }
+        child.merge(extraEnvironment) { _, value in value }
         child["OOPS_AGENT_RUN"] = marker
         process.environment = child
         process.standardInput = input
