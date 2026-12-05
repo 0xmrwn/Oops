@@ -26,7 +26,11 @@ import OopsCore
     private nonisolated static let maximum = 131_072
     private let listener: NWListener
     private let queue = DispatchQueue(label: "oops.zen-companion")
-    private var busy = false
+    private static let feature = DropFeature(name: "zen-fix")
+    private var requestID: UUID?
+    private var processing: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
+    private var provider: ProviderCorrection?
 
     init?() {
         guard let path = Self.socketPath, path.hasPrefix("/"), path.utf8.count < 100 else { return nil }
@@ -40,41 +44,63 @@ import OopsCore
         guard let listener = try? NWListener(using: parameters) else { return nil }
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
-            Task { @MainActor in
-                guard let self, !self.busy else { connection.cancel(); return }
-                self.busy = true
-                connection.start(queue: self.queue)
-                defer { self.busy = false; connection.cancel() }
-                let timeout = Task {
-                    try? await Task.sleep(for: .seconds(45))
-                    if !Task.isCancelled { connection.cancel() }
-                }
-                defer { timeout.cancel() }
-                let reply: Reply
-                do {
-                    let header = try await Self.receive(connection, count: 4)
-                    let size = header.reduce(0) { ($0 << 8) | Int($1) }
-                    guard size > 0, size <= Self.maximum else { return }
-                    let data = try await Self.receive(connection, count: size)
-                    let request = try JSONDecoder().decode(Request.self, from: data)
-                    reply = try await self.correct(request)
-                } catch { reply = Reply(ok: false, text: nil) }
-                await Self.reply(connection, reply)
-            }
+            Task { @MainActor in self?.accept(connection) ?? connection.cancel() }
         }
         listener.start(queue: queue)
     }
 
-    private func correct(_ request: Request) async throws -> Reply {
-        guard request.version == 1, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.bundleID,
+    private func accept(_ connection: NWConnection) {
+        guard requestID == nil else { connection.cancel(); return }
+        let id = UUID()
+        requestID = id
+        connection.start(queue: queue)
+        processing = Task { [weak self] in await self?.process(connection, id: id) }
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(45)) } catch { return }
+            self?.finish(connection, id: id, cancel: true)
+        }
+    }
+
+    private func process(_ connection: NWConnection, id: UUID) async {
+        defer { finish(connection, id: id) }
+        let reply: Reply
+        do {
+            let header = try await Self.receive(connection, count: 4)
+            let size = header.reduce(0) { ($0 << 8) | Int($1) }
+            guard size > 0, size <= Self.maximum else { return }
+            let data = try await Self.receive(connection, count: size)
+            let request = try JSONDecoder().decode(Request.self, from: data)
+            reply = try await correct(request, id: id)
+        } catch { reply = Reply(ok: false, text: nil) }
+        guard requestID == id else { return }
+        await Self.reply(connection, reply)
+    }
+
+    private func finish(_ connection: NWConnection, id: UUID, cancel: Bool = false) {
+        guard requestID == id else { return }
+        requestID = nil
+        if cancel { processing?.cancel(); provider?.cancel() }
+        deadline?.cancel()
+        deadline = nil; processing = nil; provider = nil
+        (NSApp.delegate as? AppDelegate)?.drop.yield(Self.feature)
+        connection.cancel()
+    }
+
+    private func correct(_ request: Request, id: UUID) async throws -> Reply {
+        try Task.checkCancellation()
+        guard requestID == id, request.version == 1, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.bundleID,
               !AppScope.current.contains(Self.bundleID), request.source.utf16.count <= 20_000 else {
             return Reply(ok: false, text: nil)
         }
         let draft = try TextTransaction(value: request.source, selection: NSRange(location: 0, length: request.source.utf16.count))
         guard CorrectionPolicy.hasProse(draft.source) else { return Reply(ok: true, text: request.source) }
-        guard let owner = NSApp.delegate as? AppDelegate else { return Reply(ok: false, text: nil) }
+        guard let owner = NSApp.delegate as? AppDelegate,
+              owner.drop.hold(Self.feature, busy: { [weak self] in self?.requestID == id }) else {
+            return Reply(ok: false, text: nil)
+        }
         let provider = ProviderCorrection(store: owner.preferences.providers)
-        defer { provider.finish() }
+        self.provider = provider
+        defer { if requestID == id { provider.finish() } }
         let raw = try await provider.complete(draft.source)
         let answer = try CorrectionPolicy.reconcile(raw, original: draft.source, prefix: draft.prefix, suffix: draft.suffix).text
         _ = try draft.validatedReplacement(answer)
