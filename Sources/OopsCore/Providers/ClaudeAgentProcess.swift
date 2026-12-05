@@ -12,14 +12,14 @@ final class ClaudeAgentProcess: @unchecked Sendable {
     private let remembered = Mutex<Set<ProcessTree.Member>>([])
     private static let running = Mutex<[String: ClaudeAgentProcess]>([:])
 
-    init(executable: URL, arguments: [String], folder: URL, environment: [String: String]) throws {
+    init(executable: URL, arguments: [String], folder: URL, environment: [String: String], providerPrefixes: [String] = ["CLAUDE_", "ANTHROPIC_"]) throws {
         self.folder = folder
         process.executableURL = executable
         process.currentDirectoryURL = folder
         process.arguments = arguments
         let allowed = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM"]
         var child = environment.filter { key, _ in
-            allowed.contains(key) || key.hasPrefix("LC_") || key.hasPrefix("CLAUDE_") || key.hasPrefix("ANTHROPIC_")
+            allowed.contains(key) || key.hasPrefix("LC_") || providerPrefixes.contains { key.hasPrefix($0) }
         }
         child["OOPS_AGENT_RUN"] = marker
         process.environment = child
@@ -77,6 +77,11 @@ final class ClaudeAgentProcess: @unchecked Sendable {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    func succeeded() async throws -> Bool {
+        while process.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        return process.terminationReason == .exit && process.terminationStatus == 0
     }
 
     var errorTail: String { tail.withLock { String(decoding: $0, as: UTF8.self) } }

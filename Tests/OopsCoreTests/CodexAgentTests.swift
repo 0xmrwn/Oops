@@ -1,0 +1,98 @@
+import XCTest
+@testable import OopsCore
+
+final class CodexAgentTests: XCTestCase {
+    func testOneShotArguments() {
+        let dir = URL(fileURLWithPath: "/tmp/agent folder")
+        let schema = dir.appendingPathComponent("schema.json")
+        let output = dir.appendingPathComponent("answer.json")
+        let flags = CodexAgent.arguments(folder: dir, schema: schema, output: output)
+        XCTAssertEqual(Array(flags.prefix(4)), ["--ask-for-approval", "never", "exec", "--ephemeral"])
+        XCTAssertTrue(flags.contains("--ignore-user-config"))
+        XCTAssertTrue(flags.contains("--ignore-rules"))
+        XCTAssertTrue(flags.contains("read-only"))
+        XCTAssertTrue(flags.contains("shell_tool"))
+        XCTAssertTrue(flags.contains(schema.path))
+        XCTAssertTrue(flags.contains(output.path))
+        XCTAssertFalse(flags.contains("--remote"))
+        XCTAssertFalse(flags.contains("app-server"))
+        XCTAssertEqual(flags.last, "-")
+    }
+
+    func testTerminalEventsMakeAPreambleInsufficient() {
+        var events = CodexAgentEvents()
+        XCTAssertNil(events.read(Data(#"{"type":"thread.started"}"#.utf8)))
+        XCTAssertEqual(events.read(Data(#"{"type":"turn.started"}"#.utf8)), .thinking)
+        XCTAssertNil(events.read(Data(#"{"type":"item.completed","item":{"type":"agent_message","text":"preamble"}}"#.utf8)))
+        XCTAssertFalse(events.succeeded)
+        XCTAssertNil(events.read(Data(#"{"type":"turn.completed"}"#.utf8)))
+        XCTAssertTrue(events.succeeded)
+        XCTAssertNil(events.read(Data(#"{"type":"turn.failed"}"#.utf8)))
+        XCTAssertFalse(events.succeeded)
+    }
+
+    func testRunnerDoesNotStartUntilUsedAndReapsOnSuccess() async throws {
+        let updates = try await exercise()
+        XCTAssertEqual(updates, [.step(.starting), .step(.thinking), .step(.done), .answer(#"{"text":"rewritten"}"#)])
+    }
+
+    func testNonzeroExitDoesNotReturnACompletedAnswer() async throws {
+        do {
+            _ = try await exercise(trailer: "exit 1")
+            XCTFail("Expected failure")
+        } catch { XCTAssertEqual(error as? ClaudeAgentError, .stopped) }
+    }
+
+    func testTimeoutReapsTheProcess() async throws {
+        do {
+            _ = try await exercise(trailer: "exec /bin/sleep 600", limit: .seconds(2))
+            XCTFail("Expected timeout")
+        } catch { XCTAssertEqual(error as? ClaudeAgentError, .timedOut) }
+    }
+
+    private func exercise(trailer: String = "", limit: Duration = .seconds(5)) async throws -> [ClaudeAgentUpdate] {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let runs = root.appendingPathComponent("runs")
+        let executable = root.appendingPathComponent("codex")
+        let receipt = root.appendingPathComponent("receipt")
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let script = #"""
+        #!/bin/sh
+        /bin/cat >/dev/null
+        printf '%s\n' "$$" > ../receipt.tmp
+        /bin/mv ../receipt.tmp ../../receipt
+        echo '{"type":"turn.started"}'
+        printf '%s' '{"text":"rewritten"}' > answer.json
+        echo '{"type":"turn.completed"}'
+        """# + "\n" + trailer + "\n"
+        try script.write(to: executable, atomically: true, encoding: .utf8)
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let environment = ClaudeAgentEnvironment(home: root, runs: runs, sandboxAvailable: { true },
+                                                grace: .milliseconds(50), handshake: .seconds(1))
+        let runner = CodexAgentRunner(executable: executable, environment: environment, limit: limit)
+        XCTAssertFalse(files.fileExists(atPath: runs.path))
+        XCTAssertFalse(files.fileExists(atPath: receipt.path))
+        var updates = [ClaudeAgentUpdate]()
+        let request = ClaudeAgentRequest(run: .init(), instructions: "Rewrite", input: "<draft>example</draft>")
+        do {
+            for try await update in runner.run(request) { updates.append(update) }
+        } catch {
+            XCTAssertFalse(updates.contains {
+                if case .answer = $0 { return true }
+                return false
+            })
+            try assertClean()
+            throw error
+        }
+        try assertClean()
+        return updates
+
+        func assertClean() throws {
+            let pid = try XCTUnwrap(pid_t(String(contentsOf: receipt, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+            XCTAssertTrue(kill(pid, 0) == -1 && errno == ESRCH)
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: runs.path), [])
+        }
+    }
+}
