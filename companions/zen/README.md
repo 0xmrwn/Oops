@@ -16,7 +16,7 @@ boundary for this developer build, not a sandbox against another local process r
 Before applying a response, the browser checks the same attached element, focus, URL, selection
 and unchanged draft again. It stops on observed input, focus or document changes. All refusals
 before capture send no draft; focus changes after an eligible provider request prevent application
-but cannot unsend the original request. Successful replacement is not an editability probe.
+but cannot unsend the original request. Application uses the browser-native insert-text command. If the command is refused, there is no fallback write.
 
 ## Isolated developer setup only
 
@@ -50,7 +50,7 @@ Check an editable textarea selection and caret, and refusals for read-only, disa
 hidden, frame and shadow-root targets. Use synthetic text and a stub provider. Refusals must
 leave the field untouched and make zero stub calls. Change focus, selection and draft during
 a delayed stub response and check that nothing changes. Test Zen's actual socket connection,
-browser action and shortcut, input handling and ordinary browser undo. Whether Cmd-Z restores
-the entire edit in one step is not yet verified.
+browser action and shortcut, input handling and ordinary browser undo. The first candidate's direct DOM write failed the real Cmd-Z check. Retest whether the native
+insert-text command restores the entire edit in one step.
 No installation, release packaging, or real Zen check has been performed. A signed distribution
 must provide Mozilla's data collection declaration for the actual provider routing.
