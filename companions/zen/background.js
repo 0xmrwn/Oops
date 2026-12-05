@@ -22,20 +22,26 @@ async function fixField(tab) {
         port = browser.tabs.connect(tab.id, { frameId: 0, name: "oops-zen-target" });
         await new Promise(resolve => {
             let phase = "capture";
-            const timer = setTimeout(resolve, 45000);
-            const finish = () => { clearTimeout(timer); resolve(); };
+            const finish = () => { phase = "done"; clearTimeout(timer); resolve(); };
+            const timer = setTimeout(finish, 45000);
             port.onDisconnect.addListener(finish);
             port.onMessage.addListener(async message => {
-                if (message?.type === "source" && phase === "capture" && typeof message.source === "string" &&
+                if (message?.type === "ready" && phase === "capture") {
+                    phase = "checking";
+                    try {
+                        const [active] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+                        if (active?.id !== tab.id || phase !== "checking") { finish(); return; }
+                        phase = "commit";
+                        port.postMessage({ type: "commit" });
+                    } catch { finish(); }
+                } else if (message?.type === "source" && phase === "commit" && typeof message.source === "string" &&
                     message.source.length > 0 && message.source.length <= 20000) {
                     phase = "fix";
                     try {
-                        const [active] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
-                        if (active?.id !== tab.id) { finish(); return; }
                         const reply = await browser.runtime.sendNativeMessage(zenHost, { version: 1, source: message.source });
                         if (!reply?.ok || typeof reply.text !== "string" || reply.text.length > 20000) { finish(); return; }
                         const [current] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
-                        if (current?.id !== tab.id) { finish(); return; }
+                        if (current?.id !== tab.id || phase !== "fix") { finish(); return; }
                         phase = "apply";
                         port.postMessage({ type: "apply", text: reply.text });
                     } catch { finish(); }
