@@ -6,6 +6,9 @@ if (!globalThis.oopsZenTargetInstalled) {
         let target = null;
         const lifetime = new AbortController();
         const stop = () => lifetime.abort();
+        const matches = t => !lifetime.signal.aborted && document.activeElement === t.field &&
+            t.field.value === t.value && t.field.selectionStart === t.start &&
+            t.field.selectionEnd === t.end && location.href === t.href;
         port.onDisconnect.addListener(stop);
 
         port.onMessage.addListener(async message => {
@@ -37,14 +40,21 @@ if (!globalThis.oopsZenTargetInstalled) {
                 window.addEventListener("popstate", stop, options);
                 window.addEventListener("hashchange", stop, options);
                 document.addEventListener("visibilitychange", stop, options);
-                port.postMessage({ type: "source", source });
-            } else if (message?.type === "apply" && target) {
-                const { field, value, start, end, from, to, source, href } = target;
+                port.postMessage({ type: "ready" });
+            } else if (message?.type === "commit" && target && !target.delivered) {
+                const approved = target;
+                if ((await focusedFieldProof(null)).status !== "editable" || !matches(approved)) {
+                    port.postMessage({ type: "refused" });
+                    return;
+                }
+                approved.delivered = true;
+                port.postMessage({ type: "source", source: approved.source });
+            } else if (message?.type === "apply" && target?.delivered) {
+                const approved = target;
+                const { field, value, from, to, source } = approved;
                 target = null;
-                if ((await focusedFieldProof(null)).status !== "editable" || lifetime.signal.aborted ||
-                    document.activeElement !== field || field.value !== value || field.selectionStart !== start ||
-                    field.selectionEnd !== end || location.href !== href || typeof message.text !== "string" ||
-                    message.text.length > 20000) {
+                if ((await focusedFieldProof(null)).status !== "editable" || !matches(approved) ||
+                    typeof message.text !== "string" || message.text.length > 20000) {
                     port.postMessage({ type: "refused" });
                     return;
                 }
