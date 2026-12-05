@@ -38,7 +38,7 @@ extension EditorAccess {
     nonisolated func geckoReadOnly(_ element: AXUIElement, role: String) -> Bool {
         guard [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role),
               let selected = attribute(element, kAXSelectedTextAttribute) as? String, !selected.isEmpty,
-              let app = NSRunningApplication(processIdentifier: pid(of: element)), Self.isGecko(app), app.bundleIdentifier != Self.zenBundleIdentifier else { return false }
+              let app = NSRunningApplication(processIdentifier: pid(of: element)), Self.isGecko(app) else { return false }
         let readOnly = GeckoEditMenu.readOnly(cutEnabled: cutEnabled(app.processIdentifier), selectedLength: selected.utf16.count)
         if readOnly { Self.captureLog.notice("gecko_read_only cut=off") }
         return readOnly
@@ -73,11 +73,12 @@ extension EditorAccess {
 
     /// Zen leaves Edit's enabled values stale while closed. Never accept them unless the menu
     /// actually opens, then closes back onto the same field, value and selection.
-    nonisolated func zenRefusal(_ element: AXUIElement, strategy: CaptureStrategy, value: String, selection: NSRange) -> CorrectionError? {
-        let unknown = CorrectionError.message(Self.zenUnknownEditability), pid = pid(of: element)
+    nonisolated func zenRefusal(_ element: AXUIElement, menuPID: pid_t, strategy: CaptureStrategy, value: String,
+                               selection: NSRange) -> CorrectionError? {
+        let unknown = CorrectionError.message(Self.zenUnknownEditability)
         func matchesTarget() -> Bool {
-            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-                  let focused = try? focused(),
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == menuPID,
+                  let focused = try? self.focused(),
                   CFEqual(focused, element) || caretHolder(focused).map({ CFEqual($0, element) }) == true else { return false }
             return self.selection(element, strategy) == selection && text(element, strategy) == value
         }
@@ -85,7 +86,7 @@ extension EditorAccess {
         // A fresh Paste can establish editability at a caret without changing the clipboard.
         // If Paste is unavailable, an explicit selection lets Cut answer independently of it.
         let key = selection.length > 0 ? "X" : "V"
-        guard matchesTarget(), let (title, menu, item) = geckoEditCommand(pid, key: key),
+        guard matchesTarget(), let (title, menu, item) = geckoEditCommand(menuPID, key: key),
               matchesTarget(), frame(item).map({ !$0.isEmpty }) != true else { return unknown }
         let pressed = AccessibilityExecution.perform(for: title) {
             AXUIElementPerformAction(title, kAXPressAction as CFString)
