@@ -93,7 +93,7 @@ actor EditorAccess {
         if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier { Task { await self.wakeGecko(pid) } }
     }
 
-    func capture(maximumSourceLength: Int = TextTransaction.sourceLimit) throws -> EditorSnapshot {
+    func capture(maximumSourceLength: Int = TextTransaction.sourceLimit, verifyZenEditability: Bool = false) throws -> EditorSnapshot {
         try Task.checkCancellation()
         guard AXIsProcessTrusted() else { throw CorrectionError.message("Allow Oops in \(AccessibilityPermission.paneName) first.") }
         var element = try self.focusedWaking()
@@ -110,7 +110,8 @@ actor EditorAccess {
         let hostPID = nested ? foreground?.processIdentifier : nil
         let woken = try self.wakingField(&element, pid: pid), awakeDocument = woken.awakeDocument
         var field = woken.field
-        let verifyZen = app.bundleIdentifier == Self.zenBundleIdentifier
+        let verifyZen = verifyZenEditability && (app.bundleIdentifier == Self.zenBundleIdentifier || foreground?.bundleIdentifier == Self.zenBundleIdentifier)
+        let zenMenuPID = hostPID ?? pid
         let version = app.bundleURL.flatMap { Bundle(url: $0)?.infoDictionary?["CFBundleShortVersionString"] as? String }
         /// The editor as only copy and paste can reach it: `selected` is false when it is known to hold no selection.
         func opaque(role: String, subrole: String?, selected: Bool?, empty: EmptyDraft? = nil, rejectCopiedLine: Bool = false) -> OpaqueEditor {
@@ -161,7 +162,8 @@ actor EditorAccess {
         }
         self.logField(element, role: field.role, strategy: strategy, value: value, selection: selection)
         let webArea = self.webArea(of: element), webContent = webArea != nil
-        if let refusal = self.refusal(element, field: field, strategy: strategy, value: value, webContent: webContent) {
+        if let refusal = self.refusal(element, field: field, strategy: strategy, value: value,
+                                      webContent: webContent, checkGeckoMenu: !verifyZen) {
             self.restoreFullAccessibility(pid: pid)
             throw refusal
         }
@@ -184,7 +186,7 @@ actor EditorAccess {
             self.restoreFullAccessibility(pid: pid)
             throw EmptyDraft(geometry: self.geometry(element))
         }
-        if verifyZen, let refusal = self.zenRefusal(element, strategy: strategy, value: value, selection: selection) {
+        if verifyZen, let refusal = self.zenRefusal(element, menuPID: zenMenuPID, strategy: strategy, value: value, selection: selection) {
             self.restoreFullAccessibility(pid: pid)
             throw refusal
         }
