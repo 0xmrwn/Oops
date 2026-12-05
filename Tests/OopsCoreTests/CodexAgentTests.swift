@@ -82,6 +82,19 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertThrowsError(try session.receive(Data(failed.utf8), request: request)) {
             XCTAssertEqual($0.localizedDescription, "The Codex action didn’t complete. Nothing was changed.")
         }
+
+        let providerFailures: [(String, CorrectionError.Reason, String)] = [
+            ("modelNotFound", .setup, "Codex could not find the model Oops requires. Nothing was changed."),
+            ("rateLimitExceeded", .limit, "Codex reached a usage limit. Nothing was changed."),
+        ]
+        for (kind, reason, message) in providerFailures {
+            let typedFailure = failed.replacingOccurrences(of: #""message":"private fixture detail""#,
+                                                            with: #""message":"private fixture detail","codexErrorInfo":"\#(kind)""#)
+            XCTAssertThrowsError(try session.receive(Data(typedFailure.utf8), request: request)) {
+                XCTAssertEqual(($0 as? CorrectionError)?.reason, reason)
+                XCTAssertEqual($0.localizedDescription, message)
+            }
+        }
     }
 
     func testManagedAccountChangeStopsBeforeSendingTheDraft() throws {

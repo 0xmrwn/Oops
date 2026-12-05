@@ -110,7 +110,9 @@ struct CodexActionSession {
         }
         if method == "turn/completed", let value = params["turn"] as? [String: Any], value["id"] as? String == turn {
             guard value["status"] as? String == "completed" else {
-                throw Self.failure((value["error"] as? [String: Any])?["message"] as? String, fallback: "The Codex action didn’t complete.")
+                let failure = value["error"] as? [String: Any]
+                throw Self.failure(failure?["message"] as? String, kind: failure?["codexErrorInfo"] as? String,
+                                   fallback: "The Codex action didn’t complete.")
             }
             guard let items = value["items"] as? [[String: Any]], items.allSatisfy({ row in
                 (row["type"] as? String).map(allowed.contains) == true
@@ -136,7 +138,20 @@ struct CodexActionSession {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func failure(_ message: String?, fallback: String) -> any Error {
+    static func failure(_ message: String?, kind: String? = nil, fallback: String) -> any Error {
+        switch kind {
+        case "modelNotFound":
+            return CorrectionError.failure(.setup, "Codex could not find the model Oops requires. Nothing was changed.")
+        case "rateLimitExceeded", "usageLimitExceeded", "sessionBudgetExceeded",
+             "apiKeySpendLimitExceeded", "projectSpendLimitExceeded", "organizationSpendLimitExceeded":
+            return CorrectionError.failure(.limit, "Codex reached a usage limit. Nothing was changed.")
+        case "unauthorized":
+            return CorrectionError.failure(.signIn, "Use the Codex CLI sign-in command in Providers, then try the action again.")
+        case "sandboxError":
+            return ClaudeAgentError.sandboxUnavailable
+        default:
+            break
+        }
         switch CodexAgentFailure.classify(message) {
         case .signIn: CorrectionError.failure(.signIn, "Use the Codex CLI sign-in command in Providers, then try the action again.")
         case .sandbox: ClaudeAgentError.sandboxUnavailable
