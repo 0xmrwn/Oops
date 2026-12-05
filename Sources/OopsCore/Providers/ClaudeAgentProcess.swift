@@ -47,12 +47,12 @@ final class ClaudeAgentProcess: @unchecked Sendable {
         }
     }
 
-    func send(_ text: String) {
+    func send(_ text: String, close: Bool = true) {
         let handle = input.fileHandleForWriting
         let on: Int32 = 1
         _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, on)
         DispatchQueue.global(qos: .userInitiated).async {
-            defer { try? handle.close() }
+            defer { if close { try? handle.close() } }
             try? handle.write(contentsOf: Data(text.utf8))
         }
     }

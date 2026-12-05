@@ -93,6 +93,9 @@ public struct CodexAgentRunner: AgentRunning {
         try await CodexActionPolicy.checkVersion(executable: executable, folder: folder.url, environment: childEnvironment,
                                                 home: codexHome, grace: environment.grace)
         try Task.checkCancellation()
+        try await CodexActionPolicy.checkAccount(executable: executable, folder: folder.url, environment: childEnvironment,
+                                                home: codexHome, grace: environment.grace)
+        try Task.checkCancellation()
         let process: ClaudeAgentProcess
         do {
             process = try ClaudeAgentProcess(executable: executable, arguments: flags, folder: folder.url,

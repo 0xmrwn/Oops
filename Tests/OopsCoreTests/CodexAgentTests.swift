@@ -30,6 +30,16 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertFalse(events.succeeded)
     }
 
+    func testAccountProofRejectsManagedUnknownAndSignedOutStates() throws {
+        try CodexActionPolicy.confirmAccount(["account": ["type": "chatgpt", "planType": "plus"]])
+        try CodexActionPolicy.confirmAccount(["account": ["type": "apiKey"]])
+        for plan in ["enterprise", "business", "edu", "unknown"] {
+            XCTAssertThrowsError(try CodexActionPolicy.confirmAccount(["account": ["type": "chatgpt", "planType": plan]]))
+        }
+        XCTAssertThrowsError(try CodexActionPolicy.confirmAccount(["account": NSNull()]))
+        XCTAssertThrowsError(try CodexActionPolicy.confirmAccount([:]))
+    }
+
     func testOneShotArguments() throws {
         let dir = URL(fileURLWithPath: "/tmp/agent folder")
         let schema = dir.appendingPathComponent("schema.json")
@@ -113,6 +123,13 @@ final class CodexAgentTests: XCTestCase {
         #!/bin/sh
         if [ "$1" = "--version" ]; then
           echo '\#(version)'
+          exit 0
+        fi
+        if [ "$1" = "app-server" ]; then
+          read -r initialize
+          read -r initialized
+          read -r account
+          echo '{"id":2,"result":{"account":{"type":"chatgpt","planType":"plus"}}}'
           exit 0
         fi
         /bin/cat >/dev/null
