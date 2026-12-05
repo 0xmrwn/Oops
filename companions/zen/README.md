@@ -38,7 +38,11 @@ is installed automatically or available in a release build.
   temporary extension. Do not package the helper, tests, or socket config with the extension. Bind its extension command in browser
   extension shortcut settings; no default chord is assigned.
 
-Run the pure-JavaScript eligibility tests with `node --test companions/zen/proof.test.cjs`.
+Run both Node suites with:
+
+```sh
+node --test companions/zen/proof.test.cjs companions/zen/companion.test.cjs
+```
 
 ## Acceptance before considering a release
 
@@ -46,6 +50,7 @@ Check an editable textarea selection and caret, and refusals for read-only, disa
 hidden, frame and shadow-root targets. Use synthetic text and a stub provider. Refusals must
 leave the field untouched and make zero stub calls. Change focus, selection and draft during
 a delayed stub response and check that nothing changes. Test Zen's actual socket connection,
-browser action and shortcut, input handling and undo. Programmatic undo is not yet verified.
+browser action and shortcut, input handling and ordinary browser undo. Whether Cmd-Z restores
+the entire edit in one step is not yet verified.
 No installation, release packaging, or real Zen check has been performed. A signed distribution
 must provide Mozilla's data collection declaration for the actual provider routing.
