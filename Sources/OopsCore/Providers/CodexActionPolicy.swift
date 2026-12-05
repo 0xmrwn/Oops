@@ -37,8 +37,10 @@ enum CodexActionPolicy {
     static func checkAccount(executable: URL, folder: URL, environment: [String: String], home: URL, grace: Duration) async throws {
         let flags = ["app-server", "--listen", "stdio://", "--disable", "remote_control", "--disable", "plugins", "--disable", "apps",
                      "--disable", "hooks"]
+        // Force ephemeral mode: stdio alone can still resolve persisted remote-control enrollment.
+        let local = ["CODEX_HOME": home.path, "CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED": "1"]
         let process = try ClaudeAgentProcess(executable: executable, arguments: flags, folder: folder,
-                                             environment: environment, providerPrefixes: [], extraEnvironment: ["CODEX_HOME": home.path])
+                                             environment: environment, providerPrefixes: [], extraEnvironment: local)
         process.send(#"""
         {"id":1,"method":"initialize","params":{"clientInfo":{"name":"oops","title":"Oops","version":"0.0.0"}}}
         {"method":"initialized"}

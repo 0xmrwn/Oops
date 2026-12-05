@@ -135,9 +135,9 @@ public struct CodexAgentRunner: AgentRunning {
         try files.createDirectory(at: codexHome, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let root = try codexHome.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard root.isDirectory == true, root.isSymbolicLink != true else { throw ClaudeAgentError.sandboxUnavailable }
-        for name in ["AGENTS.override.md", "AGENTS.md"] {
+        for name in ["config.toml", "AGENTS.override.md", "AGENTS.md"] {
             guard !files.fileExists(atPath: codexHome.appendingPathComponent(name).path) else {
-                throw CorrectionError.failure(.setup, "Oops needs a Codex home without custom agent instructions. Check its setup in Providers.")
+                throw CorrectionError.failure(.setup, "Oops needs a Codex home without custom settings or agent instructions. Check its setup in Providers.")
             }
         }
     }

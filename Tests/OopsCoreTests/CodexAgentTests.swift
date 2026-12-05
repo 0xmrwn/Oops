@@ -126,6 +126,7 @@ final class CodexAgentTests: XCTestCase {
           exit 0
         fi
         if [ "$1" = "app-server" ]; then
+          test "$CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED" = 1 || exit 1
           read -r initialize
           read -r initialized
           read -r account
