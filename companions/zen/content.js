@@ -50,8 +50,16 @@ if (!globalThis.oopsZenTargetInstalled) {
                 }
                 // This is the requested correction, not a probe. No write on identical text.
                 if (message.text !== source) {
+                    if (field instanceof HTMLInputElement && /[\r\n]/.test(message.text)) {
+                        port.postMessage({ type: "refused" });
+                        return;
+                    }
                     field.setRangeText(message.text, from, to, "end");
                     field.dispatchEvent(new Event("input", { bubbles: true }));
+                    if (field.value !== value.slice(0, from) + message.text + value.slice(to)) {
+                        port.postMessage({ type: "refused" });
+                        return;
+                    }
                 }
                 stop();
                 port.postMessage({ type: "applied" });
