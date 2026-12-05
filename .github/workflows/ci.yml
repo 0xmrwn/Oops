@@ -28,4 +28,6 @@ jobs:
           persist-credentials: false
       # The pinned tools from mise.toml: just, prek and the formatters and linters the hooks run.
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Test Zen companion
+        run: node --test companions/zen/proof.test.cjs companions/zen/companion.test.cjs
       - run: just ci

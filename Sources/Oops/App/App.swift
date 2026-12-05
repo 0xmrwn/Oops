@@ -28,6 +28,9 @@ import OopsCore
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        zenCompanion = ZenCompanionBridge()
+        #endif
         NSApp.setActivationPolicy(.accessory)
         CommandKeys.shared.observe()
         // A previous run that crashed mid-correction may have left a Chromium app's switch on.
@@ -115,6 +118,9 @@ import OopsCore
         sigterm = source
     }
     private var sigterm: DispatchSourceSignal?
+    #if DEBUG
+    private var zenCompanion: ZenCompanionBridge?
+    #endif
 
     /// Try's Fix and Restore buttons act on Try's own draft.
     func correctInTry() { Task { await settings.focusTry(); session.correct(inTryOnly: true) } }

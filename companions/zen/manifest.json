@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Oops for Zen (development)",
+  "version": "0.1.0",
+  "description": "Development companion for locally bridging an eligible Zen draft to Oops.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_title": "Fix with Oops"
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "commands": {
+    "fix-editable": {
+      "description": "Fix the focused field with Oops"
+    }
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "zen-companion@oops.mrwn",
+      "strict_min_version": "128.0"
+    }
+  }
+}
