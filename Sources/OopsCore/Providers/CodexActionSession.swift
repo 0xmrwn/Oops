@@ -2,7 +2,8 @@ import Foundation
 
 /// A single, ephemeral stdio thread. No draft is written during account or thread validation.
 struct CodexActionSession {
-    private var next = 1, account: CodexActionPolicy.Account?, thread: String?, turn: String?, answer: String?
+    private var next = 1, account: CodexActionPolicy.Account?, thread: String?, turn: String?
+    private var early = [Data](), earlyBytes = 0
     let folder: URL
 
     init(folder: URL) { self.folder = folder }
@@ -17,7 +18,14 @@ struct CodexActionSession {
         guard let event = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { throw ClaudeAgentError.stopped }
         if let method = event["method"] as? String {
             if event["id"] != nil { throw ClaudeAgentError.sandboxUnavailable }
-            return try notification(method, params: event["params"] as? [String: Any] ?? [:])
+            let params = event["params"] as? [String: Any] ?? [:]
+            if next == 5, let thread, params["threadId"] as? String == thread {
+                earlyBytes += line.count
+                guard early.count < 256, earlyBytes <= 256_000 else { throw ClaudeAgentError.stopped }
+                early.append(line)
+                return .none
+            }
+            return try notification(method, params: params)
         }
         guard event["id"] as? Int == next else { throw ClaudeAgentError.stopped }
         guard let result = event["result"] as? [String: Any] else {
@@ -57,6 +65,11 @@ struct CodexActionSession {
                 throw ClaudeAgentError.stopped
             }
             turn = id
+            let pending = early
+            early.removeAll()
+            for line in pending {
+                if case let .completed(answer) = try receive(line, request: request) { return .completed(answer) }
+            }
             return .thinking
         default: throw ClaudeAgentError.stopped
         }
@@ -67,18 +80,22 @@ struct CodexActionSession {
             throw Self.accountChanged
         }
         guard let thread, let turn, params["threadId"] as? String == thread else { return .none }
-        if method == "item/completed", params["turnId"] as? String == turn, let item = params["item"] as? [String: Any] {
-            switch item["type"] as? String {
-            case "agentMessage": answer = item["text"] as? String
-            case "userMessage", "reasoning": break
-            default: throw ClaudeAgentError.sandboxUnavailable
-            }
+        let allowed: Set = ["agentMessage", "userMessage", "reasoning"]
+        if ["item/started", "item/completed"].contains(method), params["turnId"] as? String == turn {
+            guard let item = params["item"] as? [String: Any], let type = item["type"] as? String,
+                  allowed.contains(type) else { throw ClaudeAgentError.sandboxUnavailable }
         }
         if method == "turn/completed", let value = params["turn"] as? [String: Any], value["id"] as? String == turn {
             guard value["status"] as? String == "completed" else {
                 throw Self.failure((value["error"] as? [String: Any])?["message"] as? String)
             }
-            guard let answer else { throw ActionOutputError.malformed }
+            guard let items = value["items"] as? [[String: Any]], items.allSatisfy({ row in
+                (row["type"] as? String).map(allowed.contains) == true
+            }) else { throw ClaudeAgentError.sandboxUnavailable }
+            guard let final = items.last(where: { $0["type"] as? String == "agentMessage" }),
+                  final["phase"] as? String != "commentary", let answer = final["text"] as? String else {
+                throw ActionOutputError.malformed
+            }
             _ = try ActionPrompt.decode(answer, draft: "")
             return .completed(answer)
         }

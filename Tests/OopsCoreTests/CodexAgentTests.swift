@@ -60,6 +60,24 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertThrowsError(try session.receive(Data(changed.utf8), request: request))
     }
 
+    func testEarlyCompletionIsReplayedAfterTheTurnIDArrives() throws {
+        var session = CodexActionSession(folder: URL(fileURLWithPath: "/tmp/run"))
+        let request = ClaudeAgentRequest(run: .init(), instructions: "Rewrite", input: "synthetic draft")
+        let prefix = [
+            #"{"id":1,"result":{"userAgent":"oops/0.174.0 fixture"}}"#,
+            #"{"id":2,"result":{"account":{"type":"apiKey"}}}"#,
+            #"{"id":3,"result":{"thread":{"id":"fixture","ephemeral":true},"cwd":"/tmp/run","model":"gpt-5.5","modelProvider":"openai","approvalPolicy":"never","instructionSources":[],"sandbox":{"type":"readOnly","networkAccess":false}}}"#,
+            #"{"id":4,"result":{"account":{"type":"apiKey"}}}"#,
+            #"{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"turn-1","status":"completed","items":[{"type":"agentMessage","text":"{\"text\":\"done\"}"}]}}}"#,
+        ]
+        for line in prefix { _ = try session.receive(Data(line.utf8), request: request) }
+        let acknowledgement = #"{"id":5,"result":{"turn":{"id":"turn-1"}}}"#
+        guard case let .completed(answer) = try session.receive(Data(acknowledgement.utf8), request: request) else {
+            return XCTFail("Expected early completion after turn correlation")
+        }
+        XCTAssertEqual(answer, #"{"text":"done"}"#)
+    }
+
     func testRunnerDoesNotStartUntilUsedAndReapsOnSuccess() async throws {
         let updates = try await exercise()
         XCTAssertEqual(updates, [.step(.starting), .step(.thinking), .step(.done), .answer(#"{"text":"rewritten"}"#)])
@@ -133,7 +151,7 @@ final class CodexAgentTests: XCTestCase {
           \#(trailer)
         fi
         printf '%s\n' '{"method":"item/completed","params":{"threadId":"fixture","turnId":"turn-1","item":{"type":"agentMessage","text":\#(answerJSON)}}}'
-        echo '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"turn-1","status":"completed"}}}'
+        printf '%s\n' '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"turn-1","status":"completed","items":[{"type":"agentMessage","text":\#(answerJSON)}]}}}'
         /bin/cat >/dev/null
         """# + "\n" + trailer + "\n"
         try script.write(to: executable, atomically: true, encoding: .utf8)
