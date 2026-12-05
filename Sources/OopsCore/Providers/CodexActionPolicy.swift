@@ -6,11 +6,13 @@ enum CodexActionPolicy {
     static let version = "codex-cli 0.174.0"
     static let model = "gpt-5.5"
 
-    /// Some tools are selected by model metadata, even when their corresponding features are disabled.
+    /// Keep the pinned CLI's request defaults while removing metadata that would expose tools.
     static let catalog = """
-    {"models":[{"slug":"\(model)","display_name":"Codex for Oops","supported_reasoning_levels":[],
+    {"models":[{"slug":"\(model)","display_name":"Codex for Oops",
+    "default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium","description":"Moderate reasoning"}],
+    "default_reasoning_summary":"none","support_verbosity":true,"default_verbosity":"low",
     "shell_type":"disabled","visibility":"list","supported_in_api":true,"priority":0,
-    "include_apps_usage_instructions":false,"support_verbosity":false,"apply_patch_tool_type":null,
+    "include_apps_usage_instructions":false,"apply_patch_tool_type":null,
     "truncation_policy":{"mode":"tokens","limit":10000},"experimental_supported_tools":[],
     "input_modalities":["text"],"tool_mode":"direct",
     "base_instructions":"Perform the requested text transformation and return the result in the given schema."}]}

@@ -47,6 +47,21 @@ final class CodexAgentTests: XCTestCase {
         XCTAssertThrowsError(try CodexActionPolicy.confirmAccount([:]))
     }
 
+    func testRestrictedCatalogPreservesBundledModelRequestDefaults() throws {
+        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(CodexActionPolicy.catalog.utf8)) as? [String: Any])
+        let models = try XCTUnwrap(catalog["models"] as? [[String: Any]])
+        XCTAssertEqual(models.count, 1)
+        let model = try XCTUnwrap(models.first)
+        XCTAssertEqual(model["slug"] as? String, "gpt-5.5")
+        XCTAssertEqual(model["default_reasoning_level"] as? String, "medium")
+        XCTAssertEqual(model["default_reasoning_summary"] as? String, "none")
+        XCTAssertEqual(model["support_verbosity"] as? Bool, true)
+        XCTAssertEqual(model["default_verbosity"] as? String, "low")
+        XCTAssertEqual(model["shell_type"] as? String, "disabled")
+        XCTAssertTrue(model["apply_patch_tool_type"] is NSNull)
+        XCTAssertEqual(model["experimental_supported_tools"] as? [String], [])
+    }
+
     func testOneShotArguments() throws {
         let catalog = URL(fileURLWithPath: "/tmp/agent folder/catalog.json")
         let flags = try CodexAgent.arguments(catalog: catalog)
