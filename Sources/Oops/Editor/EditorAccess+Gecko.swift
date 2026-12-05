@@ -74,7 +74,7 @@ extension EditorAccess {
     /// Zen leaves Edit's enabled values stale while closed. Never accept them unless the menu
     /// actually opens, then closes back onto the same field, value and selection.
     nonisolated func zenRefusal(_ element: AXUIElement, menuPID: pid_t, strategy: CaptureStrategy, value: String,
-                               selection: NSRange) -> CorrectionError? {
+                                selection: NSRange) -> CorrectionError? {
         let unknown = CorrectionError.message(Self.zenUnknownEditability)
         func matchesTarget() -> Bool {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == menuPID,
