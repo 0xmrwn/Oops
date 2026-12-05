@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Oops for Zen (development)",
+  "version": "0.1.0",
+  "description": "Checks whether the focused field is safe to hand to Oops. No correction is performed by this development build.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "Check field for Oops"
+  },
+  "background": {
+    "scripts": [
+      "proof.js",
+      "background.js"
+    ]
+  },
+  "commands": {
+    "check-editable": {
+      "description": "Check the focused field for Oops"
+    }
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "zen-companion@oops.mrwn",
+      "strict_min_version": "128.0"
+    }
+  }
+}
