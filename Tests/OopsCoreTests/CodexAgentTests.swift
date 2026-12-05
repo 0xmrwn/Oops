@@ -158,6 +158,7 @@ final class CodexAgentTests: XCTestCase {
         /bin/mv ../receipt.tmp ../../receipt
         echo '{"id":5,"result":{"turn":{"id":"turn-1"}}}'
         if [ '\#(stall)' = true ]; then
+          :
           \#(trailer)
         fi
         printf '%s\n' '{"method":"item/completed","params":{"threadId":"fixture","turnId":"turn-1","item":{"type":"agentMessage","text":\#(answerJSON)}}}'
