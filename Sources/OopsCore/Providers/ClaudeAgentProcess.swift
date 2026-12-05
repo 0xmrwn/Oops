@@ -57,6 +57,8 @@ final class ClaudeAgentProcess: @unchecked Sendable {
         }
     }
 
+    func closeInput() { try? input.fileHandleForWriting.close() }
+
     var lines: AsyncThrowingStream<Data, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {

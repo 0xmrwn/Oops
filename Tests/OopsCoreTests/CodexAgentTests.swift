@@ -24,15 +24,12 @@ final class CodexAgentTests: XCTestCase {
     }
 
     func testTerminalAuthFailureIsRecognizedWithoutStderr() {
-        var events = CodexAgentEvents()
-        _ = events.read(Data(#"{"type":"turn.failed","error":{"message":"401 Unauthorized"}}"#.utf8))
-        XCTAssertEqual(events.failure, .signIn)
-        XCTAssertFalse(events.succeeded)
+        XCTAssertEqual((CodexActionSession.failure("401 Unauthorized") as? CorrectionError)?.reason, .signIn)
     }
 
     func testAccountProofRejectsManagedUnknownAndSignedOutStates() throws {
-        try CodexActionPolicy.confirmAccount(["account": ["type": "chatgpt", "planType": "plus"]])
-        try CodexActionPolicy.confirmAccount(["account": ["type": "apiKey"]])
+        XCTAssertEqual(try CodexActionPolicy.confirmAccount(["account": ["type": "apiKey"]]), .apiKey)
+        XCTAssertThrowsError(try CodexActionPolicy.confirmAccount(["account": ["type": "chatgpt", "planType": "plus"]]))
         for plan in ["enterprise", "business", "edu", "unknown"] {
             XCTAssertThrowsError(try CodexActionPolicy.confirmAccount(["account": ["type": "chatgpt", "planType": plan]]))
         }
@@ -41,35 +38,26 @@ final class CodexAgentTests: XCTestCase {
     }
 
     func testOneShotArguments() throws {
-        let dir = URL(fileURLWithPath: "/tmp/agent folder")
-        let schema = dir.appendingPathComponent("schema.json")
-        let output = dir.appendingPathComponent("answer.json")
-        let catalog = dir.appendingPathComponent("catalog.json")
-        let flags = try CodexAgent.arguments(folder: dir, schema: schema, output: output, catalog: catalog)
-        XCTAssertEqual(Array(flags.prefix(4)), ["--ask-for-approval", "never", "exec", "--ephemeral"])
-        XCTAssertTrue(flags.contains("--ignore-user-config"))
-        XCTAssertTrue(flags.contains("--ignore-rules"))
-        XCTAssertTrue(flags.contains("read-only"))
+        let catalog = URL(fileURLWithPath: "/tmp/agent folder/catalog.json")
+        let flags = try CodexAgent.arguments(catalog: catalog)
+        XCTAssertEqual(Array(flags.prefix(3)), ["app-server", "--listen", "stdio://"])
+        XCTAssertTrue(flags.contains("remote_control"))
         XCTAssertTrue(flags.contains("shell_tool"))
-        XCTAssertTrue(flags.contains(schema.path))
-        XCTAssertTrue(flags.contains(output.path))
         XCTAssertTrue(flags.contains("model_catalog_json=\"/tmp/agent folder/catalog.json\""))
-        XCTAssertTrue(flags.contains(CodexActionPolicy.model))
         XCTAssertFalse(flags.contains("--remote"))
-        XCTAssertFalse(flags.contains("app-server"))
-        XCTAssertEqual(flags.last, "-")
+        XCTAssertFalse(flags.contains("daemon"))
     }
 
-    func testTerminalEventsMakeAPreambleInsufficient() {
-        var events = CodexAgentEvents()
-        XCTAssertNil(events.read(Data(#"{"type":"thread.started"}"#.utf8)))
-        XCTAssertEqual(events.read(Data(#"{"type":"turn.started"}"#.utf8)), .thinking)
-        XCTAssertNil(events.read(Data(#"{"type":"item.completed","item":{"type":"agent_message","text":"preamble"}}"#.utf8)))
-        XCTAssertFalse(events.succeeded)
-        XCTAssertNil(events.read(Data(#"{"type":"turn.completed"}"#.utf8)))
-        XCTAssertTrue(events.succeeded)
-        XCTAssertNil(events.read(Data(#"{"type":"turn.failed"}"#.utf8)))
-        XCTAssertFalse(events.succeeded)
+    func testManagedAccountChangeStopsBeforeSendingTheDraft() throws {
+        let folder = URL(fileURLWithPath: "/tmp/run")
+        var session = CodexActionSession(folder: folder)
+        let request = ClaudeAgentRequest(run: .init(), instructions: "Rewrite", input: "synthetic draft")
+        _ = try session.receive(Data(#"{"id":1,"result":{"userAgent":"oops/0.174.0 fixture"}}"#.utf8), request: request)
+        _ = try session.receive(Data(#"{"id":2,"result":{"account":{"type":"apiKey"}}}"#.utf8), request: request)
+        let thread = #"{"id":3,"result":{"thread":{"id":"fixture","ephemeral":true},"cwd":"/tmp/run","model":"gpt-5.5","modelProvider":"openai","approvalPolicy":"never","instructionSources":[],"sandbox":{"type":"readOnly","networkAccess":false}}}"#
+        _ = try session.receive(Data(thread.utf8), request: request)
+        let changed = #"{"id":4,"result":{"account":{"type":"chatgpt","planType":"enterprise"}}}"#
+        XCTAssertThrowsError(try session.receive(Data(changed.utf8), request: request))
     }
 
     func testRunnerDoesNotStartUntilUsedAndReapsOnSuccess() async throws {
@@ -86,20 +74,20 @@ final class CodexAgentTests: XCTestCase {
 
     func testTimeoutReapsTheProcess() async throws {
         do {
-            _ = try await exercise(trailer: "exec /bin/sleep 600", limit: .seconds(2))
+            _ = try await exercise(trailer: "exec /bin/sleep 600", limit: .seconds(2), stall: true)
             XCTFail("Expected timeout")
         } catch { XCTAssertEqual(error as? ClaudeAgentError, .timedOut) }
     }
 
     func testMalformedOutputDoesNotReturnAnAnswer() async throws {
         do {
-            _ = try await exercise(trailer: #"printf '%s' '{"oops":"invalid"}' > answer.json"#)
+            _ = try await exercise(answer: #"not a schema response"#)
             XCTFail("Expected failure")
         } catch { XCTAssertEqual(error as? ActionOutputError, .malformed) }
     }
 
     func testCancellationReapsTheLiveProcess() async throws {
-        let updates = try await exercise(trailer: "exec /bin/sleep 600", cancel: true)
+        let updates = try await exercise(trailer: "exec /bin/sleep 600", cancel: true, stall: true)
         XCTAssertFalse(updates.contains(.step(.done)))
     }
 
@@ -111,7 +99,8 @@ final class CodexAgentTests: XCTestCase {
     }
 
     private func exercise(trailer: String = "", limit: Duration = .seconds(5), cancel: Bool = false,
-                          version: String = CodexActionPolicy.version) async throws -> [ClaudeAgentUpdate] {
+                          version: String = CodexActionPolicy.version, stall: Bool = false,
+                          answer: String = #"{"text":"rewritten"}"#) async throws -> [ClaudeAgentUpdate] {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let runs = root.appendingPathComponent("runs")
@@ -119,26 +108,33 @@ final class CodexAgentTests: XCTestCase {
         let receipt = root.appendingPathComponent("receipt")
         try files.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? files.removeItem(at: root) }
+        let answerJSON = String(decoding: try JSONSerialization.data(withJSONObject: answer, options: [.fragmentsAllowed]), as: UTF8.self)
         let script = #"""
         #!/bin/sh
         if [ "$1" = "--version" ]; then
           echo '\#(version)'
           exit 0
         fi
-        if [ "$1" = "app-server" ]; then
-          test "$CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED" = 1 || exit 1
-          read -r initialize
-          read -r initialized
-          read -r account
-          echo '{"id":2,"result":{"account":{"type":"chatgpt","planType":"plus"}}}'
-          exit 0
-        fi
-        /bin/cat >/dev/null
+        test "$1" = "app-server" && test "$CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED" = 1 || exit 1
+        read -r initialize
+        echo '{"id":1,"result":{"userAgent":"oops/0.174.0 fixture"}}'
+        read -r initialized
+        read -r account
+        echo '{"id":2,"result":{"account":{"type":"apiKey"}}}'
+        read -r thread
+        printf '{"id":3,"result":{"thread":{"id":"fixture","ephemeral":true},"cwd":"%s","model":"gpt-5.5","modelProvider":"openai","approvalPolicy":"never","instructionSources":[],"sandbox":{"type":"readOnly","networkAccess":false}}}\n' "$(pwd -P)"
+        read -r account
+        echo '{"id":4,"result":{"account":{"type":"apiKey"}}}'
+        read -r turn
         printf '%s\n' "$$" > ../receipt.tmp
         /bin/mv ../receipt.tmp ../../receipt
-        echo '{"type":"turn.started"}'
-        printf '%s' '{"text":"rewritten"}' > answer.json
-        echo '{"type":"turn.completed"}'
+        echo '{"id":5,"result":{"turn":{"id":"turn-1"}}}'
+        if [ '\#(stall)' = true ]; then
+          \#(trailer)
+        fi
+        printf '%s\n' '{"method":"item/completed","params":{"threadId":"fixture","turnId":"turn-1","item":{"type":"agentMessage","text":\#(answerJSON)}}}'
+        echo '{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"turn-1","status":"completed"}}}'
+        /bin/cat >/dev/null
         """# + "\n" + trailer + "\n"
         try script.write(to: executable, atomically: true, encoding: .utf8)
         try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
