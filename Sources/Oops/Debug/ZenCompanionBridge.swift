@@ -23,7 +23,7 @@ import OopsCore
         let text: String?
     }
 
-    private static let maximum = 131_072
+    private nonisolated static let maximum = 131_072
     private let listener: NWListener
     private let queue = DispatchQueue(label: "oops.zen-companion")
     private var busy = false
@@ -33,7 +33,7 @@ import OopsCore
         let directory = URL(fileURLWithPath: path).deletingLastPathComponent().path
         var info = stat()
         guard lstat(directory, &info) == 0, info.st_uid == getuid(),
-              info.st_mode & S_IFMT == S_IFDIR, info.st_mode & 0o077 == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR), info.st_mode & 0o077 == 0,
               lstat(path, &info) == -1, errno == ENOENT else { return nil }
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .unix(path: path)
