@@ -62,15 +62,16 @@ struct CodexActionSession {
             }
             return .send(#"{"method":"initialized"}"# + "\n" + Self.accountRequest(id: 2))
         case 3:
-            account = try CodexActionPolicy.confirmAccount(result)
+            let verified = try CodexActionPolicy.confirmAccount(result)
+            account = verified
             return try .send(Self.message(id: 3, method: "thread/start", params: [
-                "cwd": folder.path, "model": CodexActionPolicy.model, "modelProvider": "openai", "approvalPolicy": "never",
+                "cwd": folder.path, "model": verified.actionModel(), "modelProvider": "openai", "approvalPolicy": "never",
                 "sandbox": "read-only", "ephemeral": true, "environments": [], "dynamicTools": [],
             ]))
         case 4:
-            guard let value = result["thread"] as? [String: Any], value["ephemeral"] as? Bool == true,
+            guard let account, let value = result["thread"] as? [String: Any], value["ephemeral"] as? Bool == true,
                   let id = value["id"] as? String, !id.isEmpty,
-                  result["cwd"] as? String == folder.path, result["model"] as? String == CodexActionPolicy.model,
+                  result["cwd"] as? String == folder.path, result["model"] as? String == (try account.actionModel()),
                   result["modelProvider"] as? String == "openai", result["approvalPolicy"] as? String == "never",
                   let sources = result["instructionSources"] as? [String], sources.isEmpty,
                   let sandbox = result["sandbox"] as? [String: Any], sandbox["type"] as? String == "readOnly",

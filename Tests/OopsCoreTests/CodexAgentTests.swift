@@ -50,16 +50,49 @@ final class CodexAgentTests: XCTestCase {
     func testRestrictedCatalogPreservesBundledModelRequestDefaults() throws {
         let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(CodexActionPolicy.catalog.utf8)) as? [String: Any])
         let models = try XCTUnwrap(catalog["models"] as? [[String: Any]])
-        XCTAssertEqual(models.count, 1)
-        let model = try XCTUnwrap(models.first)
-        XCTAssertEqual(model["slug"] as? String, "gpt-5.5")
-        XCTAssertEqual(model["default_reasoning_level"] as? String, "medium")
-        XCTAssertEqual(model["default_reasoning_summary"] as? String, "none")
-        XCTAssertEqual(model["support_verbosity"] as? Bool, true)
-        XCTAssertEqual(model["default_verbosity"] as? String, "low")
-        XCTAssertEqual(model["shell_type"] as? String, "disabled")
-        XCTAssertTrue(model["apply_patch_tool_type"] is NSNull)
-        XCTAssertEqual(model["experimental_supported_tools"] as? [String], [])
+        XCTAssertEqual(models.count, 2)
+        for (slug, effort) in [("gpt-5.5", "medium"), ("gpt-6.2-sol", "low")] {
+            let model = try XCTUnwrap(models.first { $0["slug"] as? String == slug })
+            XCTAssertEqual(model["default_reasoning_level"] as? String, effort)
+            XCTAssertEqual(model["default_reasoning_summary"] as? String, "none")
+            XCTAssertEqual(model["support_verbosity"] as? Bool, true)
+            XCTAssertEqual(model["default_verbosity"] as? String, "low")
+            XCTAssertEqual(model["tool_mode"] as? String, "direct")
+            XCTAssertEqual(model["shell_type"] as? String, "disabled")
+            XCTAssertTrue(model["apply_patch_tool_type"] is NSNull)
+            XCTAssertEqual(model["experimental_supported_tools"] as? [String], [])
+        }
+    }
+
+    func testPersonalAccountSelectsSupportedModelAndRejectsLegacyThread() throws {
+        let request = ClaudeAgentRequest(run: .init(), instructions: "Rewrite", input: "synthetic draft")
+        let folder = URL(fileURLWithPath: "/tmp/run")
+        let start = #"{"id":1,"result":{"userAgent":"oops/0.174.0 fixture"}}"#
+        for plan in ["plus", "pro", "prolite", "promax", "free", "go"] {
+            var session = CodexActionSession(folder: folder)
+            _ = try session.receive(Data(start.utf8), request: request)
+            let account = #"{"id":2,"result":{"account":{"type":"chatgpt","planType":"\#(plan)","userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}}}"#
+            if ["free", "go"].contains(plan) {
+                XCTAssertThrowsError(try session.receive(Data(account.utf8), request: request)) {
+                    XCTAssertEqual(($0 as? CorrectionError)?.reason, .setup)
+                }
+                continue
+            }
+            guard case let .send(line) = try session.receive(Data(account.utf8), request: request) else {
+                return XCTFail("Expected an isolated thread request")
+            }
+            let rpc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+            XCTAssertEqual((rpc["params"] as? [String: Any])?["model"] as? String, "gpt-6.2-sol")
+            let wrongThread = #"{"id":3,"result":{"thread":{"id":"fixture","ephemeral":true},"cwd":"/tmp/run","model":"gpt-5.5","modelProvider":"openai","approvalPolicy":"never","instructionSources":[],"sandbox":{"type":"readOnly","networkAccess":false}}}"#
+            var mismatch = session
+            XCTAssertThrowsError(try mismatch.receive(Data(wrongThread.utf8), request: request))
+            let matchingThread = wrongThread.replacingOccurrences(of: "gpt-5.5", with: "gpt-6.2-sol")
+            guard case let .send(recheck) = try session.receive(Data(matchingThread.utf8), request: request) else {
+                return XCTFail("Expected a second account check before sending the draft")
+            }
+            XCTAssertTrue(recheck.contains("account/read"))
+            XCTAssertFalse(recheck.contains(request.input))
+        }
     }
 
     func testOneShotArguments() throws {

@@ -4,19 +4,28 @@ import Foundation
 /// Narrow compatibility contract for the CLI's externally observable behavior.
 enum CodexActionPolicy {
     static let version = "codex-cli 0.174.0"
-    static let model = "gpt-5.5"
+    private static let apiModel = "gpt-5.5"
+    private static let personalModel = "gpt-6.2-sol"
 
-    /// Keep the pinned CLI's request defaults while removing metadata that would expose tools.
-    static let catalog = """
-    {"models":[{"slug":"\(model)","display_name":"Codex for Oops",
-    "default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium","description":"Moderate reasoning"}],
-    "default_reasoning_summary":"none","support_verbosity":true,"default_verbosity":"low",
-    "shell_type":"disabled","visibility":"list","supported_in_api":true,"priority":0,
-    "include_apps_usage_instructions":false,"apply_patch_tool_type":null,
-    "truncation_policy":{"mode":"tokens","limit":10000},"experimental_supported_tools":[],
-    "input_modalities":["text"],"tool_mode":"direct",
-    "base_instructions":"Perform the requested text transformation and return the result in the given schema."}]}
-    """
+    /// Keep each model's request defaults while removing metadata that would expose tools.
+    static var catalog: String {
+        """
+        {"models":[\(restrictedModel(apiModel, effort: "medium")),\(restrictedModel(personalModel, effort: "low"))]}
+        """
+    }
+
+    private static func restrictedModel(_ slug: String, effort: String) -> String {
+        """
+        {"slug":"\(slug)","display_name":"Codex for Oops",
+        "default_reasoning_level":"\(effort)","supported_reasoning_levels":[{"effort":"\(effort)","description":"Default reasoning"}],
+        "default_reasoning_summary":"none","support_verbosity":true,"default_verbosity":"low",
+        "shell_type":"disabled","visibility":"list","supported_in_api":true,"priority":0,
+        "include_apps_usage_instructions":false,"apply_patch_tool_type":null,
+        "truncation_policy":{"mode":"tokens","limit":10000},"experimental_supported_tools":[],
+        "input_modalities":["text"],"tool_mode":"direct",
+        "base_instructions":"Perform the requested text transformation and return the result in the given schema."}
+        """
+    }
 
     static func permitsLocalConfiguration() -> Bool {
         // Administrator settings can outrank CLI arguments. Do not start a run on those installations.
@@ -38,6 +47,17 @@ enum CodexActionPolicy {
     enum Account: Equatable {
         case apiKey
         case personal(user: String, workspace: String, backend: String, plan: String)
+
+        func actionModel() throws -> String {
+            switch self {
+            case .apiKey: return CodexActionPolicy.apiModel
+            case let .personal(_, _, _, plan):
+                if ["plus", "pro", "prolite", "promax"].contains(plan.lowercased()) { return CodexActionPolicy.personalModel }
+                throw CorrectionError.failure(
+                    .setup, "Oops needs a ChatGPT Plus or Pro account for Codex Actions. No text was sent."
+                )
+            }
+        }
     }
 
     private static let unverifiedAccount = CorrectionError.failure(
@@ -52,7 +72,7 @@ enum CodexActionPolicy {
             throw unverifiedAccount
         }
         if type == "apiKey" { return .apiKey }
-        let personalPlans: Set = ["free", "go", "plus", "pro", "prolite"]
+        let personalPlans: Set = ["free", "go", "plus", "pro", "prolite", "promax"]
         guard type == "chatgpt", let plan = account["planType"] as? String, personalPlans.contains(plan.lowercased()) else {
             throw CorrectionError.failure(.setup, "Oops supports personal Codex accounts, not managed or unverified accounts. No text was sent.")
         }
