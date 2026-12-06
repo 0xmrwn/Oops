@@ -10,6 +10,7 @@ A dictation log for training a transcriber, and a Fix in Word now undoes in one 
 
 ### Added
 
+- Run a saved **Action** with the installed **Codex CLI**. ChatGPT sign-in requires Plus or Pro. Oops starts Codex only for the action and does not keep a Codex process running in the background. If it stops, Oops reports where the action failed without showing draft or account details.
 - A **Dictation log** in Settings → General → Debug tools keeps each dictation on this Mac: its audio as the speech model heard it, the model's transcript and the text Oops wrote. It has its own switch, separate from the debug log, and is off until you turn it on. Nothing leaves your Mac.
 
 ### Fixed

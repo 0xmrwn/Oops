@@ -7,12 +7,18 @@ public struct ActionModelRun: Codable, Equatable, Sendable {
     }
 }
 
-/// A run through Claude Code, with only the tools its switches grant.
+/// A local agent run. A saved action without a harness predates the picker and still uses Claude Code.
 public struct ActionAgentRun: Codable, Equatable, Sendable {
+    public enum Harness: String, Codable, Sendable { case claudeCode, codex }
+
+    public var harness: Harness?
     public var model: String?, effort: String?
+    public var usesCodex: Bool { harness == .codex }
     public var searchWeb: Bool, runCommands: Bool, usesSetup: Bool
 
-    public init(model: String? = nil, effort: String? = nil, searchWeb: Bool = true, runCommands: Bool = false, usesSetup: Bool = false) {
+    public init(model: String? = nil, effort: String? = nil, searchWeb: Bool = true, runCommands: Bool = false, usesSetup: Bool = false,
+                harness: Harness? = nil) {
+        self.harness = harness
         self.model = model
         self.effort = effort
         self.searchWeb = searchWeb

@@ -19,7 +19,7 @@ struct ActionEditor: View {
 
     /// An agent that loads the person's setup is the one that runs their skills, so only then does the instruction
     /// know them.
-    private var usesSkills: Bool { action.runsWith.kind == .agent && action.runsWith.agent.usesSetup }
+    private var usesSkills: Bool { action.runsWith.kind == .agent && !action.runsWith.agent.usesCodex && action.runsWith.agent.usesSetup }
 
     private func bind<Value>(_ path: WritableKeyPath<Action, Value>) -> Binding<Value> {
         Binding(get: { action[keyPath: path] }, set: { value in library.update(id) { $0[keyPath: path] = value } })

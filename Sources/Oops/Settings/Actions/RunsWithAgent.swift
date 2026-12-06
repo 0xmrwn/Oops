@@ -20,7 +20,32 @@ struct RunsWithAgent: View {
     }
 
     var body: some View {
-        if let problem { unavailable(problem) } else { available }
+        if runsWith.agent.usesCodex {
+            VStack(spacing: 0) {
+                harness("Claude Code", mark: "ClaudeMark", selected: false) { runsWith.agent.harness = nil }
+                harness("Codex CLI", mark: "CodexMark", selected: true) {}
+                SettingsDivider().padding(.vertical, 2)
+                if let problem = store.codexProblem {
+                    Button("\(problem) · Open Providers") { store.closeDetail(); store.wantsProvidersPage = true }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 10)
+                } else {
+                    Text("Runs Codex for this action only. No background process.")
+                        .secondaryText()
+                        .padding(.vertical, 10)
+                }
+            }
+            .padding(.vertical, -6)
+            .settingsSurface()
+        } else if let problem { unavailable(problem) } else { available }
+    }
+
+    private func harness(_ name: String, mark: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HarnessRow(name: name, mark: mark, selected: selected, available: true)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func unavailable(_ problem: String) -> some View {
@@ -43,7 +68,7 @@ struct RunsWithAgent: View {
             .help("Open Providers")
             .accessibilityLabel("Claude Code, \(problem)")
             .accessibilityHint("Opens Providers")
-            HarnessRow(name: "Codex", mark: "CodexMark", selected: false, available: false)
+            harness("Codex CLI", mark: "CodexMark", selected: false) { runsWith.agent.harness = .codex }
         }
         .padding(.vertical, -6)
         .settingsSurface()
@@ -53,7 +78,7 @@ struct RunsWithAgent: View {
         let model = store.agentModel(runsWith.agent)
         VStack(spacing: 0) {
             HarnessRow(name: "Claude Code", mark: "ClaudeMark", selected: true, available: true)
-            HarnessRow(name: "Codex", mark: "CodexMark", selected: false, available: false)
+            harness("Codex CLI", mark: "CodexMark", selected: false) { runsWith.agent.harness = .codex }
             SettingsDivider().padding(.vertical, 2)
             SettingRow(symbol: "cpu", title: "Model") {
                 let claude = store.provider("claude-code")

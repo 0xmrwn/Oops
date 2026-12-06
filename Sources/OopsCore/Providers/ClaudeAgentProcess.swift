@@ -12,15 +12,16 @@ final class ClaudeAgentProcess: @unchecked Sendable {
     private let remembered = Mutex<Set<ProcessTree.Member>>([])
     private static let running = Mutex<[String: ClaudeAgentProcess]>([:])
 
-    init(executable: URL, arguments: [String], folder: URL, environment: [String: String]) throws {
+    init(executable: URL, arguments: [String], folder: URL, environment: [String: String], providerPrefixes: [String] = ["CLAUDE_", "ANTHROPIC_"], extraEnvironment: [String: String] = [:]) throws {
         self.folder = folder
         process.executableURL = executable
         process.currentDirectoryURL = folder
         process.arguments = arguments
         let allowed = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM"]
         var child = environment.filter { key, _ in
-            allowed.contains(key) || key.hasPrefix("LC_") || key.hasPrefix("CLAUDE_") || key.hasPrefix("ANTHROPIC_")
+            allowed.contains(key) || key.hasPrefix("LC_") || providerPrefixes.contains { key.hasPrefix($0) }
         }
+        child.merge(extraEnvironment) { _, value in value }
         child["OOPS_AGENT_RUN"] = marker
         process.environment = child
         process.standardInput = input
@@ -46,15 +47,17 @@ final class ClaudeAgentProcess: @unchecked Sendable {
         }
     }
 
-    func send(_ text: String) {
+    func send(_ text: String, close: Bool = true) {
         let handle = input.fileHandleForWriting
         let on: Int32 = 1
         _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, on)
         DispatchQueue.global(qos: .userInitiated).async {
-            defer { try? handle.close() }
+            defer { if close { try? handle.close() } }
             try? handle.write(contentsOf: Data(text.utf8))
         }
     }
+
+    func closeInput() { try? input.fileHandleForWriting.close() }
 
     var lines: AsyncThrowingStream<Data, Error> {
         AsyncThrowingStream { continuation in
@@ -77,6 +80,16 @@ final class ClaudeAgentProcess: @unchecked Sendable {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    func succeeded() async throws -> Bool {
+        while process.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        return process.terminationReason == .exit && process.terminationStatus == 0
+    }
+
+    func diagnostics() async throws -> String {
+        while !drained.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        return errorTail
     }
 
     var errorTail: String { tail.withLock { String(decoding: $0, as: UTF8.self) } }

@@ -17,7 +17,7 @@ struct RunsWithValue: View {
     /// The model is what someone looks for, so it is the one medium-weight word and the last to give way: the level
     /// goes whole before the name truncates, and the name truncates in its middle, where an ID repeats itself least.
     @ViewBuilder private var whatRuns: some View {
-        if let name = summary.model ?? (summary.agent ? "Claude Code" : nil) {
+        if let name = summary.model ?? (summary.agent ? summary.provider : nil) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) { mark; model(name); level }
                 HStack(spacing: 6) { mark; model(name) }
@@ -29,8 +29,8 @@ struct RunsWithValue: View {
         let opacity = summary.problem == nil ? 1 : 0.6
         if let provider = summary.providerID.flatMap(store.provider) { ProviderMark(provider: provider, size: 14).opacity(opacity) }
         else if summary.agent {
-            // Claude Code not set up has no provider to draw, but the run is still Claude Code's.
-            Image("ClaudeMark", bundle: .main).renderingMode(.template).resizable().interpolation(.high)
+            // A local runner does not always have a saved provider to draw.
+            Image(summary.providerID == "codex-cli" ? "CodexMark" : "ClaudeMark", bundle: .main).renderingMode(.template).resizable().interpolation(.high)
                 .foregroundStyle(Color.primary.opacity(opacity)).frame(width: 14, height: 14).accessibilityHidden(true)
         }
     }

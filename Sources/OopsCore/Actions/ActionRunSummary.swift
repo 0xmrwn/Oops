@@ -45,6 +45,10 @@ public struct ActionRunSummary: Equatable, Sendable {
     }
 
     public static func agent(model: String?, effort: String?, _ run: ActionAgentRun, problem: String?) -> Self {
+        if run.usesCodex {
+            return .init(providerID: "codex-cli", provider: "Codex CLI", model: nil, effort: nil, sameAsFix: false, agent: true,
+                         permissions: [], problem: problem)
+        }
         let permissions: [Permission] = [run.searchWeb ? .web : nil, run.runCommands ? .commands : nil, run.usesSetup ? .setup : nil]
             .compactMap(\.self)
         return .init(providerID: "claude-code", provider: "Claude Code", model: model, effort: effort, sameAsFix: false, agent: true,
@@ -58,7 +62,7 @@ public struct ActionRunSummary: Equatable, Sendable {
         guard agent else { return ((sameAsFix ? ["Same as Fix"] : []) + [model, level].compactMap(\.self)).joined(separator: " · ") }
         let tools = permissions.map(\.label).joined(separator: ", ")
         let allowed = tools.isEmpty ? nil : String(tools.prefix(1)) + tools.dropFirst().lowercased()
-        return ["Claude Code", problem, model, level, allowed].compactMap(\.self).joined(separator: " · ")
+        return [provider, problem, model, level, allowed].compactMap(\.self).joined(separator: " · ")
     }
 
     /// One sentence for VoiceOver, what stops the run first: "Claude Code is signed out; Sonnet 5.5, Extra High, with
@@ -73,9 +77,10 @@ public struct ActionRunSummary: Equatable, Sendable {
         let phrases = permissions.map(\.phrase)
         let tools = phrases.count < 2 ? phrases.first : phrases.dropLast().joined(separator: ", ") + " and " + phrases[phrases.count - 1]
         // With every switch off the agent still reads and edits inside its own run folder, so nothing is claimed.
-        let sentence = (named.isEmpty ? ["Claude Code"] : named).joined(separator: ", ") + (tools.map { "; can " + $0 } ?? "")
+        let agentName = provider ?? "Agent"
+        let sentence = (named.isEmpty ? [agentName] : named).joined(separator: ", ") + (tools.map { "; can " + $0 } ?? "")
         guard let problem else { return sentence }
         let state = problem.prefix(1).lowercased() + problem.dropFirst()
-        return "Claude Code \(state.hasPrefix("can") ? "" : "is ")\(state); \(sentence)"
+        return "\(agentName) \(state.hasPrefix("can") ? "" : "is ")\(state); \(sentence)"
     }
 }

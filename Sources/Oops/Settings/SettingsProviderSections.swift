@@ -17,7 +17,9 @@ struct ProviderSections: View {
                 ForEach(store.providers.filter { $0.category == category }) { entry($0, voice: voice) }
                 switch category {
                 case .account: EmptyView()
-                case .agent: if store.provider("claude-code") == nil { ClaudeCodeEntry(store: store) }
+                case .agent:
+                    if store.provider("claude-code") == nil { ClaudeCodeEntry(store: store) }
+                    CodexCLIEntry(store: store)
                 case .api: AddAPIMenu(store: store)
                 }
             }
