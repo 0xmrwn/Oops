@@ -71,10 +71,11 @@ final class CodexAgentTests: XCTestCase {
         for plan in ["plus", "pro", "prolite", "promax", "free", "go"] {
             var session = CodexActionSession(folder: folder)
             _ = try session.receive(Data(start.utf8), request: request)
-            let account = #"{"id":2,"result":{"account":{"type":"chatgpt","planType":"\#(plan)","userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}}}"#
+            let account = #"{"id":2,"result":{"account":{"type":"chatgpt","planType":"\#(plan)"},"userId":"fixture-user","workspaceRouting":{"chatgptAccountId":"fixture-workspace","backendOrigin":"https://chatgpt.com"}}}"#
             if ["free", "go"].contains(plan) {
                 XCTAssertThrowsError(try session.receive(Data(account.utf8), request: request)) {
                     XCTAssertEqual(($0 as? CorrectionError)?.reason, .setup)
+                    XCTAssertEqual($0.localizedDescription, "Oops needs a ChatGPT Plus or Pro account for Codex Actions. No text was sent.")
                 }
                 continue
             }
