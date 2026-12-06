@@ -7,6 +7,9 @@ import OopsCore
 /// no selection, until focus moves again. So each Gecko process is asked once, the first time it
 /// comes to the front (once it has a window), usually before the person has focused a field in it.
 extension EditorAccess {
+    static let zenBundleIdentifier = "app.zen-browser.zen"
+    static let zenUnknownEditability = "Oops can’t verify that this Zen field is editable. Select text in an editable field and try again."
+
     nonisolated func selectGeckoWord(_ element: AXUIElement, edit: TextChange) -> AXError {
         guard let range = geckoWordRange(element, edit: edit) else { return .failure }
         return AccessibilityExecution.perform(for: element) {
@@ -43,7 +46,15 @@ extension EditorAccess {
 
     /// Whether the app's ⌘X menu item is on: nil when its menu bar has none.
     nonisolated func cutEnabled(_ pid: pid_t) -> Bool? {
-        guard let bar = attribute(AXUIElementCreateApplication(pid), kAXMenuBarAttribute),
+        guard let (_, _, cut) = geckoEditCommand(pid, key: "X") else { return nil }
+        return (attribute(cut, kAXEnabledAttribute) as? NSNumber)?.boolValue
+    }
+
+    /// Find a command by shortcut without relying on the localized Edit menu title.
+    nonisolated func geckoEditCommand(_ pid: pid_t, key: String) -> (AXUIElement, AXUIElement, AXUIElement)? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        guard let bar = attribute(app, kAXMenuBarAttribute),
               CFGetTypeID(bar) == AXUIElementGetTypeID() else { return nil }
         for title in attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
             for menu in attribute(title, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
@@ -52,12 +63,56 @@ extension EditorAccess {
                     (attribute(item, kAXMenuItemCmdCharAttribute) as? String,
                      (attribute(item, kAXMenuItemCmdModifiersAttribute) as? NSNumber)?.intValue)
                 }
-                if let cut = GeckoEditMenu.cutIndex(keys) {
-                    return (attribute(items[cut], kAXEnabledAttribute) as? NSNumber)?.boolValue
+                if let command = GeckoEditMenu.commandIndex(keys, key: key) {
+                    return (title, menu, items[command])
                 }
             }
         }
         return nil
+    }
+
+    /// Zen leaves Edit's enabled values stale while closed. Never accept them unless the menu
+    /// actually opens, then closes back onto the same field, value and selection.
+    nonisolated func zenRefusal(_ element: AXUIElement, menuPID: pid_t, strategy: CaptureStrategy, value: String,
+                                selection: NSRange) -> CorrectionError? {
+        let unknown = CorrectionError.message(Self.zenUnknownEditability)
+        func matchesTarget() -> Bool {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == menuPID,
+                  let focused = try? self.focused(),
+                  CFEqual(focused, element) || caretHolder(focused).map({ CFEqual($0, element) }) == true else { return false }
+            return self.selection(element, strategy) == selection && text(element, strategy) == value
+        }
+
+        // A fresh Paste can establish editability at a caret without changing the clipboard.
+        // If Paste is unavailable, an explicit selection lets Cut answer independently of it.
+        let key = selection.length > 0 ? "X" : "V"
+        guard matchesTarget(), let (title, menu, item) = geckoEditCommand(menuPID, key: key),
+              matchesTarget(), frame(item).map({ !$0.isEmpty }) != true else { return unknown }
+        let pressed = AccessibilityExecution.perform(for: title) {
+            AXUIElementPerformAction(title, kAXPressAction as CFString)
+        }
+        guard pressed == .success else { return unknown }
+        let opened = zenMenuItemVisible(item, expected: true)
+        let enabled = opened ? (attribute(item, kAXEnabledAttribute) as? NSNumber)?.boolValue : nil
+        let cancelled = AccessibilityExecution.perform(for: menu) {
+            AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+        }
+        let closed = cancelled == .success && zenMenuItemVisible(item, expected: false)
+        switch GeckoEditMenu.zenEditability(opened: opened, closed: closed, sameTarget: matchesTarget(),
+                                           enabled: enabled, hasSelection: selection.length > 0) {
+        case .editable: return nil
+        case .readOnly:
+            return .message("This text is read-only, so there’s no draft to correct. Click into a field you can edit.")
+        case .unknown: return unknown
+        }
+    }
+
+    nonisolated func zenMenuItemVisible(_ item: AXUIElement, expected: Bool) -> Bool {
+        for attempt in 0..<4 {
+            if attempt > 0 { Thread.sleep(forTimeInterval: 0.015) }
+            if (frame(item).map { !$0.isEmpty } == true) == expected { return true }
+        }
+        return false
     }
 
     func wakeGecko(_ pid: pid_t) async {

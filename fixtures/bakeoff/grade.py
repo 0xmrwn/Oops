@@ -111,6 +111,7 @@ class CaseRun:
                 return self.finish(fixture=f"the browser selected {shown!r}, not {expected!r}")
         if composing and not initial.get("composing"):
             return self.finish(fixture="no composition is in progress")
+        calls_before = self.oops.model_calls()
         probe = self.attempt({"raw": "not json"})
         time.sleep(0.5)
         after = self.state()
@@ -122,7 +123,7 @@ class CaseRun:
         self.result["captured"] = probe.get("source")
         captured = probe.get("failedStage") != "capture" and probe.get("outcome") != "skipped"
         if self.case["expect"]["result"] == "refuses":
-            return self.refusal(probe, captured, untouched)
+            return self.refusal(probe, captured, untouched, self.oops.model_calls() - calls_before)
         if not untouched:
             self.mutated = True
             self.notes.append("a failed correction changed the draft")
@@ -132,14 +133,17 @@ class CaseRun:
             return self.finish()
         return self.correct(probe["source"], initial)
 
-    def refusal(self, probe, captured, untouched):
-        self.stages["refused"] = not captured
+    def refusal(self, probe, captured, untouched, model_calls):
+        self.result["modelCalls"] = model_calls
+        self.stages["refused"] = not captured and model_calls == 0
         self.stages["untouched"] = untouched
         message = probe.get("error") or probe.get("reason") or ""
         self.result["message"] = message
         self.stages["message"] = not captured and bool(re.search(self.case["expect"]["message"], message))
-        if captured:
-            self.notes.append("Oops read the field and asked the model")
+        if model_calls:
+            self.notes.append(f"Oops asked the stub model {model_calls} time(s)")
+        elif captured:
+            self.notes.append("Oops captured the field rather than refusing")
         return self.finish()
 
     def correct(self, source, initial):

@@ -32,7 +32,7 @@ Oops comes to Microsoft Office, and Fix keeps up with a draft you're still writi
 
 ### Fixed
 
-- In Firefox and Zen, Fix now refuses text you selected in a read-only field, as it does in other browsers, instead of sending it to the model.
+- Known limitation in Zen: Fix does not reliably detect read-only fields before sending selected text to the configured model.
 - When an editor in Firefox or Zen won't let Oops check its selection, such as one inside a frame, Fix now says so instead of warning about a hidden empty line.
 
 ## 0.3.0

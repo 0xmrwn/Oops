@@ -27,6 +27,21 @@ final class GeckoChecksTests: XCTestCase {
         XCTAssertNil(GeckoEditMenu.cutIndex([("C", 0), ("V", 0)]))
     }
 
+    func testZenRejectsStaleOrUnboundMenuEvidence() {
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: false, closed: true, sameTarget: true, enabled: true, hasSelection: true), .unknown)
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: true, closed: false, sameTarget: true, enabled: true, hasSelection: true), .unknown)
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: true, closed: true, sameTarget: false, enabled: true, hasSelection: true), .unknown)
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: true, closed: true, sameTarget: true, enabled: nil, hasSelection: true), .unknown)
+    }
+
+    func testZenUsesCutForSelectionAndPasteForCaret() {
+        XCTAssertEqual(GeckoEditMenu.commandIndex([("V", 1), ("v", 0)], key: "V"), 1)
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: true, closed: true, sameTarget: true, enabled: false, hasSelection: true), .readOnly)
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: true, closed: true, sameTarget: true, enabled: true, hasSelection: true), .editable)
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: true, closed: true, sameTarget: true, enabled: false, hasSelection: false), .unknown)
+        XCTAssertEqual(GeckoEditMenu.zenEditability(opened: true, closed: true, sameTarget: true, enabled: true, hasSelection: false), .editable)
+    }
+
     func testReadOnlyNeedsASelectionAndCutOff() {
         XCTAssertTrue(GeckoEditMenu.readOnly(cutEnabled: false, selectedLength: 12))
         XCTAssertFalse(GeckoEditMenu.readOnly(cutEnabled: true, selectedLength: 12))

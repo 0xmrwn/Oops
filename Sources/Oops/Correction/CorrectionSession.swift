@@ -232,7 +232,7 @@ import OopsCore
         let started = ContinuousClock.now
         var snapshot: EditorSnapshot
         let captureLimit = checkedDraft == nil && lastCorrection == nil ? TextTransaction.sourceLimit : Int.max
-        do { snapshot = try await editor.capture(maximumSourceLength: captureLimit) }
+        do { snapshot = try await editor.capture(maximumSourceLength: captureLimit, verifyZenEditability: true) }
         catch let opaque as OpaqueEditor {
             try attempt.checkCurrent(generation: generation)
             snapshot = try await editor.captureByCopy(opaque)

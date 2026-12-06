@@ -100,6 +100,12 @@ class Oops:
         tmp.write_text(json.dumps(script, ensure_ascii=False))
         tmp.replace(self.stub)
 
+    def model_calls(self):
+        try:
+            return int(self.stub.with_suffix(self.stub.suffix + ".calls").read_text())
+        except FileNotFoundError:
+            return 0
+
     def entries(self, kind):
         lines = []
         for file in sorted(self.log.glob("corrections-*.jsonl")):

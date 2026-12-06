@@ -31,7 +31,22 @@ public enum GeckoEditMenu {
     /// The Cut item among a menu's items, found by its ⌘X shortcut rather than its localized title.
     /// A modifiers value of 0 is ⌘ alone.
     public static func cutIndex(_ items: [(key: String?, modifiers: Int?)]) -> Int? {
-        items.firstIndex { $0.key?.uppercased() == "X" && ($0.modifiers ?? 0) == 0 }
+        commandIndex(items, key: "X")
+    }
+
+    public static func commandIndex(_ items: [(key: String?, modifiers: Int?)], key: String) -> Int? {
+        items.firstIndex { $0.key?.uppercased() == key && ($0.modifiers ?? 0) == 0 }
+    }
+
+    public enum Editability: Equatable, Sendable {
+        case editable, readOnly, unknown
+    }
+
+    public static func zenEditability(opened: Bool, closed: Bool, sameTarget: Bool, enabled: Bool?, hasSelection: Bool) -> Editability {
+        guard opened, closed, sameTarget, let enabled else { return .unknown }
+        if enabled { return .editable }
+        // Disabled Paste can also mean the clipboard holds nothing the editor can paste.
+        return hasSelection ? .readOnly : .unknown
     }
 
     /// Whether the field takes no edits: text is selected in it and Cut is off. Without a selection
