@@ -2,6 +2,9 @@
 
 import re
 
+# Python's \w excludes combining diacritics, so a decomposed French accent can split a word.
+WORD_CHAR = r"[\w\u0300-\u036f]"
+
 
 def reviewed_terms(case):
     terms = (case.get("tags") or {}).get("english_terms")
@@ -16,7 +19,7 @@ def reviewed_terms(case):
     counts = {}
     for term in terms:
         # Match the original spelling as a term, including after a French elision.
-        pattern = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)")
+        pattern = re.compile(rf"(?<!{WORD_CHAR}){re.escape(term)}(?!{WORD_CHAR})")
         count = len(pattern.findall(case["input"]))
         if not count or any(
             len(pattern.findall(reference)) < count
