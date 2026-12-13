@@ -30,9 +30,9 @@ test-release:
     CLANG_MODULE_CACHE_PATH="$PWD/.build/clang-cache" swift test -c release -Xswiftc -enable-testing --sanitize=address --scratch-path .build/release-asan --disable-sandbox --disable-keychain --filter OopsCoreTests
 
 # All unit tests (arguments go to swift test, e.g. --filter Placement)
-[no-exit-message]
+[no-exit-message, positional-arguments]
 test *args:
-    CLANG_MODULE_CACHE_PATH="$PWD/.build/clang-cache" swift test --disable-sandbox --disable-keychain {{ args }}
+    CLANG_MODULE_CACHE_PATH="$PWD/.build/clang-cache" swift test --disable-sandbox --disable-keychain "$@"
 
 # Offline scoring, adapter, review persistence and server contracts (no model calls)
 eval-test:
