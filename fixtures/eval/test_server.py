@@ -36,6 +36,13 @@ class ServerTests(unittest.TestCase):
         with urllib.request.urlopen(self.url + path, timeout=5) as response:
             return json.load(response)
 
+    def assert_http_error(self, request, status):
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            urllib.request.urlopen(request, timeout=5).close()
+        with raised.exception as response:
+            self.assertEqual(response.code, status)
+        self.assertTrue(response.closed)
+
     def test_read_review_and_reload_persist_without_an_inference_endpoint(self):
         state = self.get("/api/state")
         case = self.get("/api/case?run=offline-test&id=c")
@@ -50,22 +57,14 @@ class ServerTests(unittest.TestCase):
             self.assertTrue(json.load(response)["saved"])
         self.assertEqual(self.get("/api/state")["lanes"][0]["metrics"]["correct"], 2)
         self.assertIs(lines(self.run / "labels.jsonl")[0]["blind_send_as_is"], True)
-        with self.assertRaises(urllib.error.HTTPError) as raised:
-            urllib.request.urlopen(self.url + "/api/judge", timeout=5)
-        self.assertEqual(raised.exception.code, 404)
+        self.assert_http_error(self.url + "/api/judge", 404)
 
     def test_unauthorized_label_write_and_foreign_host_are_denied(self):
         payload = json.dumps({"key": "fake", "judgment": {}}).encode()
-        with self.assertRaises(urllib.error.HTTPError) as raised:
-            urllib.request.urlopen(
-                urllib.request.Request(self.url + "/api/labels?run=offline-test", payload), timeout=5
-            )
-        self.assertEqual(raised.exception.code, 403)
-        with self.assertRaises(urllib.error.HTTPError) as raised:
-            urllib.request.urlopen(
-                urllib.request.Request(self.url + "/api/state", headers={"Host": "foreign.invalid"}), timeout=5
-            )
-        self.assertEqual(raised.exception.code, 403)
+        unauthorized = urllib.request.Request(self.url + "/api/labels?run=offline-test", payload)
+        foreign_host = urllib.request.Request(self.url + "/api/state", headers={"Host": "foreign.invalid"})
+        self.assert_http_error(unauthorized, 403)
+        self.assert_http_error(foreign_host, 403)
         self.assertFalse((self.run / "labels.jsonl").exists())
 
     def test_malformed_review_is_an_error_and_does_not_change_the_results(self):
@@ -79,9 +78,7 @@ class ServerTests(unittest.TestCase):
             json.dumps({"key": task["key"], "judgment": bad}).encode(),
             headers={"X-Oops-Token": state["token"], "Content-Type": "application/json"},
         )
-        with self.assertRaises(urllib.error.HTTPError) as raised:
-            urllib.request.urlopen(request, timeout=5)
-        self.assertEqual(raised.exception.code, 400)
+        self.assert_http_error(request, 400)
         self.assertFalse((self.run / "labels.jsonl").exists())
 
 

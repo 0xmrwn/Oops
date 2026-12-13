@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,7 @@ def digest(value):
 
 
 def read_json(path):
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def lines(path):
@@ -37,27 +38,34 @@ def journal_rows(raw, name):
         if not line.strip():
             continue
         try:
-            rows.append(json.loads(line))
+            row = json.loads(line)
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             if i == len(parts) - 1 and not raw.endswith(b"\n"):
                 break  # A writer may still be appending the last line.
             raise ValueError(f"Invalid JSONL at {name}:{i + 1}") from error
+        if not isinstance(row, dict):
+            raise ValueError(f"Invalid JSONL at {name}:{i + 1}: expected a record object.")
+        rows.append(row)
     return rows
 
 
 def write_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
+    temporary = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    source = Path(temporary.name)
     try:
-        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
-        temporary.chmod(0o600)
-        temporary.replace(path)
+        with temporary:
+            temporary.write((json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode())
+        source.replace(path)
     finally:
-        temporary.unlink(missing_ok=True)
+        source.unlink(missing_ok=True)
 
 
 def append(path, value):
+    if not isinstance(value, dict):
+        raise ValueError("Expected a JSONL record object.")
+    data = (canonical(value) + "\n").encode()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as stream:
@@ -74,7 +82,7 @@ def append(path, value):
                 stream.truncate(tail_start)
             else:
                 stream.write(b"\n")
-        stream.write((canonical(value) + "\n").encode())
+        stream.write(data)
         stream.flush()
         os.fsync(stream.fileno())
 
@@ -100,7 +108,7 @@ def run_directory(root, name):
 
 
 def validate_snapshots(directory, experiment):
-    if experiment.get("schema_version") != 2:
+    if not isinstance(experiment, dict) or experiment.get("schema_version") != 2:
         raise ValueError(
             "This experiment lacks verified snapshots. Keep it as historical evidence and create a new run."
         )
@@ -139,10 +147,12 @@ def validate_snapshots(directory, experiment):
 
 def load_run(directory):
     directory = Path(directory)
-    experiment = read_json(directory / "experiment.json") if (directory / "experiment.json").exists() else None
+    experiment_path = directory / "experiment.json"
+    experiment = None
     manifest = read_json(directory / "manifest.json")
     case_path = directory / "cases.jsonl"
-    if experiment is not None:
+    if experiment_path.exists():
+        experiment = read_json(experiment_path)
         validate_snapshots(directory, experiment)
     elif not case_path.exists():
         case_path = Path(manifest["cases"]).expanduser()
@@ -156,14 +166,28 @@ def load_run(directory):
     if experiment is not None and experiment.get("attempts", attempts) != attempts:
         raise ValueError("The manifest attempt count differs from the frozen experiment.")
     records = []
+    result_files = set()
     for lane in manifest["lanes"]:
         path = (directory / lane["file"]).resolve()
         if not path.is_relative_to((directory / "results").resolve()):
             raise ValueError("Result file is outside this run's results folder.")
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            continue  # A pending lane may not have any results yet.
+        file_id = (stat.st_dev, stat.st_ino)
+        if file_id in result_files:
+            raise ValueError("Duplicate result file in the manifest.")
+        result_files.add(file_id)
         seen = set()
         for row in lines(path):
-            identity = (row["case"], row["attempt"])
-            if row["case"] not in case_ids or type(row["attempt"]) is not int or not 1 <= row["attempt"] <= attempts:
+            case, attempt = row.get("case"), row.get("attempt")
+            if (
+                not isinstance(case, str)
+                or case not in case_ids
+                or type(attempt) is not int
+                or not 1 <= attempt <= attempts
+            ):
                 raise ValueError("A result names a case or attempt outside this experiment.")
             for field, expected in (
                 ("run", manifest.get("run")),
@@ -173,8 +197,9 @@ def load_run(directory):
             ):
                 if field in row and expected is not None and row[field] != expected:
                     raise ValueError(f"A result's {field} differs from its manifest lane.")
+            identity = (case, attempt)
             if identity in seen:
-                raise ValueError(f"Duplicate result for {row['case']} attempt {row['attempt']}.")
+                raise ValueError(f"Duplicate result for {case} attempt {attempt}.")
             seen.add(identity)
             records.append({**row, "file": lane["file"]})
     return experiment, manifest, {c["id"]: c for c in cases}, records

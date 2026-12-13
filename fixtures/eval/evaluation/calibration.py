@@ -23,9 +23,24 @@ def public_stress():
     return {c["id"]: c for c in lines(path)}, path
 
 
+def validate_case(case):
+    if not isinstance(case.get("input"), str):
+        raise ValueError("Calibration needs a text draft.")
+    for field in ("expected", "family", "lang", "length"):
+        if case.get(field) is not None and not isinstance(case[field], str):
+            raise ValueError(f"Calibration {field} must be a string when present.")
+    tags = case.get("tags", {})
+    if not isinstance(tags, dict):
+        raise ValueError("Calibration tags must be an object.")
+    for field, values in (("alternatives", case.get("alternatives", [])), ("tags.errors", tags.get("errors", []))):
+        if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+            raise ValueError(f"Calibration {field} must be a list of strings.")
+
+
 def synthetic_case(case, public):
-    if case.get("split") == "held" or case.get("origin") == "real":
+    if case.get("split") not in (None, "dev") or case.get("origin") == "real" or case.get("action") is not None:
         return None
+    validate_case(case)
     copied = dict(case)
     if case.get("origin") not in {"synthetic", "injected", "derived"}:
         known = public.get(case["id"])
@@ -37,9 +52,11 @@ def synthetic_case(case, public):
         copied["lang"] = "fr" if case["id"].removeprefix("stress-") in french else "en"
         copied["provenance"] = "Exact public fixtures/corpus/stress.jsonl evidence; no reviewed reference."
     copied["split"] = "dev"
+    if copied.get("lang") is None:
+        copied.pop("lang", None)
     if not copied.get("length"):
         n = len(copied["input"])
-        copied["length"] = "xs" if n < 80 else "s" if n < 250 else "m" if n < 1000 else "l"
+        copied["length"] = "xs" if n < 80 else "s" if n < 300 else "m" if n < 1200 else "l" if n < 4000 else "xl"
     return copied
 
 
@@ -52,7 +69,7 @@ def select(candidates, cases, limit):
         if clean is None and case.get("expected") is not None:
             clean = case["expected"] == case["input"]
         condition = (
-            "raw/reconciled" if raw_text(row) not in {None, row.get("output")} else row.get("verdict", "unknown")
+            "raw/reconciled" if raw_text(row) not in {None, row.get("output")} else row.get("verdict") or "unknown"
         )
         cohort = (case.get("lang", "unknown"), str(clean), case["length"], condition)
         buckets[cohort].append(row)
@@ -66,7 +83,7 @@ def select(candidates, cases, limit):
     return result
 
 
-def authored_supplement(limit):
+def authored_supplement(limit, source_cases):
     """Deliberately constructed answers supplement history; they are never model measurements."""
     path = ROOT / "cases.jsonl"
     frozen = read_json(ROOT / "dataset.json")
@@ -81,6 +98,8 @@ def authored_supplement(limit):
                 if c.get("lang") == language
                 and (c["expected"] == c["input"]) == clean
                 and c["split"] == "dev"
+                # The panel has one draft and reference per ID, even across corpus versions.
+                and (c["id"] not in source_cases or source_cases[c["id"]] == c)
                 and c["id"] not in {x["id"] for x in chosen}
             ),
             None,
@@ -125,8 +144,8 @@ def prepare_calibration(source, out_root, out_run, limit=30):
     source, out_root = Path(source).resolve(), Path(out_root).expanduser().resolve()
     if not out_run or Path(out_run).name != out_run or out_run in {".", ".."} or "\\" in out_run:
         raise ValueError("Output run must be a folder name, not a path.")
-    if limit <= 0:
-        raise ValueError("--limit must be positive.")
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("--limit must be a positive integer.")
     destination = out_root / out_run
     if destination.resolve().parent != out_root or destination.resolve() == source:
         raise ValueError("Calibration needs a separate output run under the selected runs directory.")
@@ -145,6 +164,9 @@ def prepare_calibration(source, out_root, out_run, limit=30):
     for row in records:
         if row["case"] not in eligible_cases:
             continue
+        for field in ("output", "raw", "verdict"):
+            if row.get(field) is not None and not isinstance(row[field], str):
+                raise ValueError(f"Calibration {field} must be a string when present.")
         output, raw = row.get("output"), raw_text(row)
         if output is None and raw is None:
             continue  # Operational failures have no candidate text for quality calibration.
@@ -152,10 +174,10 @@ def prepare_calibration(source, out_root, out_run, limit=30):
         if identity not in seen:
             candidates.append(row)
             seen.add(identity)
-    supplement_cases, supplement, supplement_provenance = authored_supplement(min(10, limit // 3))
+    supplement_cases, supplement, supplement_provenance = authored_supplement(min(10, limit // 3), cases)
     history = select(candidates, eligible_cases, limit - len(supplement))
     if not history:
-        raise ValueError("No eligible synthetic candidate answers remain after excluding held-back/private cases.")
+        raise ValueError("No eligible synthetic correction answers remain after excluding held-back/private cases.")
     selected = history + supplement
     eligible_cases.update(supplement_cases)
     identifiers = {r["case"] for r in selected}
