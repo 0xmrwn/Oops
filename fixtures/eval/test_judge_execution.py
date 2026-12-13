@@ -10,8 +10,9 @@ from unittest.mock import patch
 
 from evaluation.campaign import judge
 from evaluation.judge_execution import run
+from evaluation.judges import checked
 from evaluation.records import ROOT, append, lines, read_json, write_json
-from evaluation.tasks import collect
+from evaluation.tasks import collect, task_for
 from test_pipeline import case, fixture, judgment
 
 
@@ -147,6 +148,25 @@ class JudgeExecutionTests(unittest.TestCase):
         saved = lines(directory / "judgments.jsonl")
         self.assertEqual(len(saved), 16)
         self.assertEqual(len({(r["key"], r["judge"]) for r in saved}), 16)
+
+    def test_malformed_edit_id_is_recorded_and_the_queue_continues(self):
+        pending = [(task_for(case(name), "the cat is here", self.rubric), ["codex"]) for name in ("bad", "good")]
+
+        def sol(task, _):
+            result = judgment(task)
+            if task["evidence"]["case"] == "bad":
+                result["edits"][0]["id"] = {}
+            return checked(result, task, {})
+
+        with patch("evaluation.judges.codex", side_effect=sol):
+            result = run(self.root, self.rubric, pending, None, {"codex": 1})
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["errors"], 1)
+        failed, accepted = lines(self.root / "judgments.jsonl")
+        self.assertEqual(failed["status"], "error")
+        self.assertEqual(failed["unvalidated_judgment"]["edits"][0]["id"], {})
+        self.assertNotIn("judgment", failed)
+        self.assertEqual(accepted["status"], "ok")
 
     def test_repeated_engine_failures_stop_submissions_and_preserve_errors(self):
         directory, cases, records = many_cases(self.root, count=12)

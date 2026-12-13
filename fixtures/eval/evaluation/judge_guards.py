@@ -3,6 +3,8 @@
 import copy
 import re
 
+from .tasks import validate
+
 
 def breaks(text):
     return re.findall(r"\r\n|\r|\n", text)
@@ -28,6 +30,12 @@ def context(task, rubric):
 
 
 def conservative(result, task):
+    # Overrides can resolve contradictions, but cannot recover omitted or malformed judgments.
+    try:
+        validate(result, task, consistency=False)
+    except TypeError as error:
+        # JSON arrays and objects cannot be looked up in the ID or verdict sets.
+        raise ValueError("Invalid judge response value type.") from error
     result = copy.deepcopy(result)
     changes, evidence = [], task["evidence"]
     edits = {e["id"]: e for e in evidence["edits"]}

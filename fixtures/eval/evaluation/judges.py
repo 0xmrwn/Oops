@@ -25,7 +25,6 @@ class JudgeError(ValueError):
 
 def checked(result, task, metadata):
     try:
-        validate(result, task, consistency=False)
         guarded, overrides = conservative(result, task)
         metadata = {**metadata, "model_judgment": result, "guard_overrides": overrides}
         return validate(guarded, task), metadata
