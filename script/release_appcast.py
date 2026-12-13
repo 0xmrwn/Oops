@@ -70,11 +70,30 @@ def write_feed(archive, version, build_number, notes, folder, prefix, tools, run
     return check_feed(folder, version, build_number, notes, prefix)
 
 
+def read_feed(appcast):
+    """Read the XML and Sparkle's trailing signature field without verifying the signature."""
+    # Sparkle takes the last signature block. Only comments after the root's closing tag count.
+    block = ""
+    with appcast.open("rb") as source:
+        feed = ElementTree.iterparse(source, events=("end", "comment"))
+        for event, node in feed:
+            if event == "end":
+                block = ""
+            elif (node.text or "").startswith(" sparkle-signatures:\n"):
+                block = node.text
+    signature = ""
+    for line in block.splitlines():
+        if line.startswith("edSignature:"):
+            signature = line.removeprefix("edSignature:").strip()
+    return feed.root, signature
+
+
 def check_feed(folder, version, build_number, notes, prefix):
     """The feed names this version and build, links its archive by size and signature, and is signed itself."""
     name = f"Oops-{version}.zip"
     appcast = folder / "appcast.xml"
-    items = ElementTree.parse(appcast).findall("./channel/item")
+    root, signature = read_feed(appcast)
+    items = root.findall("./channel/item")
     if len(items) != 1:
         raise ValueError(f"appcast.xml should list exactly one update, found {len(items)}")
     item, enclosure = items[0], items[0].find("enclosure")
@@ -89,12 +108,16 @@ def check_feed(folder, version, build_number, notes, prefix):
         raise ValueError("appcast.xml enclosure does not match the archive's URL and size")
     if not enclosure.get(f"{SPARKLE}edSignature"):
         raise ValueError("appcast.xml enclosure has no EdDSA signature")
-    description = item.find("description")
-    if description is None or description.get(f"{SPARKLE}format") != "markdown":
+    descriptions = item.findall("description")
+    if not descriptions or any(description.get(f"{SPARKLE}format") != "markdown" for description in descriptions):
         raise ValueError("appcast.xml should embed the release notes as Markdown")
-    if any(entry not in (description.text or "") for entry in entries(notes)):
-        raise ValueError("appcast.xml release notes differ from CHANGELOG.md")
-    if "<!-- sparkle-signatures:" not in appcast.read_text():
+    # Sparkle selects by language and reads the entire node's string value, including nested text.
+    expected = [line for line in notes if line]
+    for description in descriptions:
+        lines = "".join(description.itertext()).splitlines()
+        if [line.strip() for line in lines if line.strip()] != expected:
+            raise ValueError("appcast.xml release notes differ from CHANGELOG.md")
+    if not signature:
         raise ValueError("appcast.xml is not signed (SURequireSignedFeed)")
     return {
         "appcast": str(appcast),
