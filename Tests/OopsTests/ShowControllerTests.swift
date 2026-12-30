@@ -54,6 +54,29 @@ import Testing
         #expect(bench.drop.states == [.starting, .recording, .finalizing])
     }
 
+    @Test func `the menu does what it said when it opened, or nothing`() async throws {
+        let bench = ShowBench()
+        #expect(bench.show.offer == .start)
+        bench.show.accept(.start)
+        let cancel = try #require(bench.show.offer)
+        #expect(cancel == .cancel(1))
+        try await until { bench.captures.first?.starting == true }
+        bench.capture.start(nil)
+        try await until { bench.show.take.phase == .recording }
+        bench.show.accept(.start)
+        #expect(bench.show.take.phase == .recording && bench.captures.count == 1)
+        let finish = try #require(bench.show.offer)
+        bench.show.accept(cancel)
+        #expect(bench.show.take.phase == .cancelled, "it began recording while the menu was open")
+        bench.show.accept(finish)
+        #expect(bench.show.take.phase == .cancelled, "nothing is left to finish, and nothing starts")
+        try await bench.record()
+        bench.show.accept(finish)
+        #expect(bench.show.take.phase == .recording, "that was another walkthrough")
+        bench.show.accept(.finish(2))
+        #expect(bench.show.take.phase == .finalizing && bench.show.offer == nil)
+    }
+
     @Test func `a walkthrough discarded while it is written never becomes ready`() async throws {
         let bench = ShowBench()
         try await bench.record()

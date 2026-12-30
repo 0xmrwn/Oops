@@ -44,6 +44,26 @@ import OSLog
         }
     }
 
+    /// What the menu's item does if chosen now; nil while the last walkthrough is being written.
+    var offer: ShowOffer? {
+        switch take.phase {
+        case .recording: .finish(take.number)
+        case .starting: .cancel(take.number)
+        case .finalizing: nil
+        case .idle, .permission, .ready, .cancelled, .failed: .start
+        }
+    }
+
+    /// Does what the item said when the menu opened, or nothing when that is over: a recording that failed meanwhile
+    /// isn't started again by Finish.
+    func accept(_ offer: ShowOffer) {
+        switch offer {
+        case .start: if !take.isBusy { begin() }
+        case .cancel(let number): if take.number == number { discard() }
+        case .finish(let number): if take.number == number, take.phase == .recording { stop() }
+        }
+    }
+
     func perform(_ command: ShowCommand) {
         switch command {
         case .mark: mark()
@@ -187,4 +207,9 @@ import OSLog
         rearm()
         drop.show(state, action: action, on: recorded)
     }
+}
+
+/// What the menu offers to do with a walkthrough, and with which one.
+enum ShowOffer: Equatable {
+    case start, cancel(Int), finish(Int)
 }
