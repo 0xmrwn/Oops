@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A walkthrough being recorded or written. No cleanup touches it while this lives; if Oops goes away first, it becomes
 /// one of `ShowStore.interrupted`.
@@ -6,6 +7,8 @@ public final class ShowDraft: Sendable {
     public let id: String
     private let store: ShowStore
     private let directory: ShowDirectory
+    /// One of publish and discard at a time. Whichever comes first is the last.
+    private let ending = Mutex(())
 
     init(id: String, store: ShowStore, directory: ShowDirectory) { self.id = id; self.store = store; self.directory = directory }
 
@@ -17,18 +20,29 @@ public final class ShowDraft: Sendable {
     /// was missing.
     @discardableResult public func publish(_ session: ShowSession) throws -> URL {
         guard session.id == id else { throw ShowStoreError.wrongSession }
-        try directory.prepare(for: session)
-        try directory.write(session.encoded(), to: ShowStore.timeline)
-        try store.publish(id, directory)
-        directory.unlock()
-        return store.url(of: id)
+        return try ending.withLock { _ in
+            // Before anything is written: once published, this folder is the finished walkthrough's.
+            _ = try stagingFolder()
+            try directory.prepare(for: session)
+            try directory.write(session.encoded(), to: ShowStore.timeline)
+            try store.publish(id, directory)
+            directory.unlock()
+            return store.url(of: id)
+        }
     }
 
     /// Deletes everything recorded.
     public func discard() throws {
+        try ending.withLock { _ in
+            var bytes = 0
+            try store.discard(id, from: stagingFolder(), reclaimed: &bytes)
+        }
+    }
+
+    /// The folder of drafts, while this is one of them.
+    private func stagingFolder() throws -> ShowDirectory {
         guard let staging = try store.open()?.directory(ShowStore.staging), try staging.contains(directory, as: id) else { throw ShowStoreError.notFound }
-        var bytes = 0
-        try store.discard(id, from: staging, reclaimed: &bytes)
+        return staging
     }
 }
 
@@ -55,8 +69,11 @@ extension ShowStore {
 
 extension ShowDirectory {
     /// Makes sure that this can become a finished walkthrough: only plain files, their owner's alone, and every one that
-    /// `session` lists.
+    /// `session` lists, with a recording that a cleanup can tell from the rest even when the session no longer names it.
     func prepare(for session: ShowSession) throws {
+        if let recording = session.artifacts.first(where: { $0.kind == .recording })?.file?.rawValue {
+            guard ShowSession.isMedia(recording), session.media(among: [recording]) == [recording] else { throw ShowStoreError.unknownRecording }
+        }
         try makePrivate()
         let missing = try session.files.filter { try file($0.rawValue) == nil }
         guard missing.isEmpty else { throw ShowStoreError.missingFiles(missing) }

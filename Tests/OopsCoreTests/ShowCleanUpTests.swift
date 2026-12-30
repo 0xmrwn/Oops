@@ -77,7 +77,7 @@ struct ShowCleanUpTests {
             try Data("mine".utf8).write(to: fixture.root.appending(path: "notes.txt"))
             try fm.createSymbolicLink(at: fixture.root.appending(path: "link"), withDestinationURL: fixture.outside)
             // One from a later version, and one that is damaged. Neither says when it was recorded, so its folder's date does.
-            for (id, content) in [("future", #"{"version": 9}"#), ("damaged", "{")] {
+            for (id, content) in [("future", #"{"version": 9}"#), ("damaged", "{"), ("empty", "")] {
                 try Data(content.utf8).write(to: fixture.add(id).appending(path: "timeline.json"))
                 try fixture.setModified(id, hours: 0)
             }
@@ -87,7 +87,7 @@ struct ShowCleanUpTests {
             #expect(fixture.exists("future/recording.mp4") && fixture.exists("damaged/recording.mp4"), "whole or not at all")
             fixture.now.value += 5 * Fixture.day
             let cleanup = try fixture.store.cleanUp()
-            #expect(cleanup.removed.sorted() == ["damaged", "future", "own"] && cleanup.failures == 0)
+            #expect(cleanup.removed.sorted() == ["damaged", "empty", "future", "own"] && cleanup.failures == 0)
             #expect(fixture.exists("photos/movie.mp4") && fixture.exists("notes.txt") && fixture.exists("link"))
         }
     }
@@ -200,6 +200,32 @@ struct ShowCleanUpTests {
             #expect(try !fixture.store.cleanUp().expired.contains("again"))
             fixture.now.value += 1
             #expect(try fixture.store.cleanUp().expired == ["again"])
+
+            // A draft and a damaged walkthrough have only their folder's date.
+            try Data(count: 10).write(to: fixture.store.begin(id: "cut").folder.appending(path: "recording.mp4"))
+            try Data().write(to: fixture.add("damaged").appending(path: "timeline.json"))
+            for path in [".staging/cut", "damaged"] { try fixture.setModified(path, hours: 24 * 3_650) }
+            #expect(try fixture.store.cleanUp().removed.isEmpty)
+            fixture.now.value += Fixture.day
+            #expect(try fixture.store.cleanUp().removed == ["cut"])
+            fixture.now.value += 6 * Fixture.day
+            #expect(try fixture.store.cleanUp().removed.contains("damaged"))
+        }
+    }
+
+    @Test func `the limit counts the documents as they are once rewritten`() throws {
+        try Fixture.run { fixture in
+            // Documents much longer than what an expiry writes in their place.
+            for (hours, id) in ["a", "b", "c"].enumerated() {
+                try Data(repeating: 32, count: 100_000).write(to: fixture.add(id, hours: hours).appending(path: "transcript.md"))
+            }
+            fixture.now.value += 4 * Fixture.hour
+            // a's video alone isn't enough, and with what its transcript loses it is.
+            fixture.store.retention.maxBytes = try fixture.bytesOnDisk() - Fixture.videoBytes - Fixture.audioBytes - 50_000
+            let cleanup = try fixture.store.cleanUp()
+            #expect(cleanup.expired == ["a"] && cleanup.removed.isEmpty && cleanup.overLimitBytes == 0)
+            fixture.store.retention.maxBytes = 0
+            #expect(try fixture.store.cleanUp().overLimitBytes == fixture.bytesOnDisk())
         }
     }
 }

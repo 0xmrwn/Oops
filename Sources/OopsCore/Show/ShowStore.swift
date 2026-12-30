@@ -11,7 +11,10 @@ public enum ShowStoreError: Error, Equatable {
     case wrongSession
     /// The session lists files that its folder doesn't hold.
     case missingFiles([ShowPath])
-    /// A link, or something that is neither a file nor a folder, where a walkthrough's file should be.
+    /// The session's recording isn't named as a video or audio file (`ShowSession.isMedia`), or is also listed as something else.
+    case unknownRecording
+    /// A link, a file that has another name elsewhere, or something that is neither a file nor a folder, where a
+    /// walkthrough's file should be.
     case unsafeFile
     /// Exporting into the store itself, which would then clean the copy up.
     case insideStore
@@ -225,8 +228,9 @@ public final class ShowStore: Sendable {
 extension ShowDirectory {
     /// The session in this folder, which has to be the one the folder is named after.
     func session(named name: String) throws -> ShowSession {
-        guard let data = try file(ShowStore.timeline)?.readToEnd() else { throw ShowStoreError.notFound }
-        let session = try ShowSession(json: data)
+        guard let file = try file(ShowStore.timeline) else { throw ShowStoreError.notFound }
+        // An empty file reads as nil, and is a damaged one.
+        let session = try ShowSession(json: file.readToEnd() ?? Data())
         guard session.id == name else { throw ShowStoreError.wrongSession }
         return session
     }

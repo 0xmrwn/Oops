@@ -121,6 +121,23 @@ struct ShowStoreCrashTests {
         }
     }
 
+    @Test func `a cleanup never takes another walkthrough by the same name`() throws {
+        try Fixture.run { fixture in
+            for (hours, id) in ["a", "b", "c"].enumerated() { try fixture.add(id, hours: hours) }
+            // Every video is due. While a's goes, b is deleted and recorded again.
+            fixture.now.value = Fixture.start + Fixture.day + 2 * Fixture.hour
+            let other = fixture.relaunched()
+            fixture.onDocuments.value = {
+                try other.delete("b")
+                let draft = try other.begin(id: "b"), session = Fixture.session("b", hours: 26)
+                try Fixture.fill(draft.folder, for: session)
+                try draft.publish(session)
+            }
+            #expect(try fixture.store.cleanUp().expired == ["a", "c"])
+            #expect(try fixture.isTruthful("b") && fixture.exists("b/recording.mp4"), "the new b was just recorded")
+        }
+    }
+
     @Test func `a walkthrough that went while someone waited for it isn't handed out`() async throws {
         let fixture = try Fixture(patience: .seconds(60))
         try fixture.add("one")

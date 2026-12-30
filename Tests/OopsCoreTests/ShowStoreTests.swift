@@ -33,6 +33,11 @@ struct ShowStoreTests {
             }
             #expect(try permissions(fixture.root) == 0o700)
             #expect(throws: ShowStoreError.alreadyExists) { try fixture.store.begin(id: "one") }
+
+            // It is finished: the draft can't change it or take it away anymore.
+            #expect(throws: ShowStoreError.notFound) { try draft.publish(ShowStoreFixture.session("one", hours: 5)) }
+            #expect(throws: ShowStoreError.notFound) { try draft.discard() }
+            #expect(try fixture.store.sessions().map(\.session) == [session])
         }
     }
 
@@ -135,6 +140,41 @@ struct ShowStoreTests {
                 #expect(throws: ShowStoreError.notFound, "\(id)") { try fixture.store.resume(id) }
             }
             #expect(throws: ShowStoreError.unsafeFile) { try fixture.store.begin(id: "../outside/two") }
+        }
+    }
+
+    @Test func `a recording has to be one a cleanup can recognize`() throws {
+        try ShowStoreFixture.run { fixture in
+            let draft = try fixture.store.begin(id: "one")
+            for name in ["capture.webm", "overview.jpg"] {
+                var session = ShowStoreFixture.session("one")
+                session.artifacts = session.artifacts.map { $0.kind == .recording ? ShowArtifact(kind: .recording, file: .fixture(name)) : $0 }
+                try ShowStoreFixture.fill(draft.folder, for: session)
+                #expect(throws: ShowStoreError.unknownRecording) { try draft.publish(session) }
+            }
+        }
+    }
+
+    @Test func `a file with another name elsewhere is never changed`() throws {
+        try ShowStoreFixture.run { fixture in
+            let fm = FileManager.default, outside = fixture.outside.appending(path: "recording.mp4")
+            try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: outside.path)
+            let draft = try fixture.store.begin(id: "one"), session = ShowStoreFixture.session("one"), movie = draft.folder.appending(path: "recording.mp4")
+            try ShowStoreFixture.fill(draft.folder, for: session)
+            try fm.removeItem(at: movie)
+            try fm.linkItem(at: outside, to: movie)
+            #expect(throws: ShowStoreError.unsafeFile) { try draft.publish(session) }
+            #expect(try permissions(outside) == 0o644)
+            try draft.discard()
+
+            // Linked after it was published, and in the way of what an expiry writes, on a full disk. `run` checks the content.
+            let folder = try fixture.add("two")
+            try fm.removeItem(at: folder.appending(path: "recording.mp4"))
+            for name in ["recording.mp4", ".writing"] { try fm.linkItem(at: outside, to: folder.appending(path: name)) }
+            fixture.now.value += ShowStoreFixture.day
+            fixture.onDocuments.value = { throw POSIXError(.ENOSPC) }
+            #expect(try fixture.store.cleanUp().expired == ["two"])
+            #expect(try fixture.isTruthful("two") && !fixture.exists("two/recording.mp4") && permissions(outside) == 0o644)
         }
     }
 

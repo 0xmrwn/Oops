@@ -30,6 +30,8 @@ struct ShowCleanupPass {
     /// Something that can go, as found before it is held.
     struct Item {
         let name: String
+        /// Its folder, which another by the same name isn't: only this one's age is known.
+        let folder: stat.Identity
         /// Finished, or else an interrupted recording, which is all media.
         let isFinished: Bool
         let recordedMs: Int
@@ -110,20 +112,21 @@ struct ShowCleanupPass {
                     let session = try directory.session(named: name), media = session.media(among: files.map(\.path))
                     let recording = session.artifacts.first { $0.kind == .recording }
                     let isGone = recording?.file.map { file in !files.contains { $0.path == file.rawValue && $0.bytes > 0 } } ?? false
-                    pass.items.append(Item(name: name, isFinished: true, recordedMs: try pass.date(session, directory), bytes: bytes, hasMedia: !media.isEmpty,
+                    pass.items.append(Item(name: name, folder: try directory.info().identity, isFinished: true, recordedMs: try pass.date(directory, session.startedAtMs),
+                                           bytes: bytes, hasMedia: !media.isEmpty,
                                            isHalfExpired: isGone || (recording?.status == .expired && !media.isEmpty)))
                 } catch where error is ShowFormatError || error as? ShowStoreError == .wrongSession {
                     // Another version's, or damaged: nothing in it can be updated, so it goes whole or not at all.
-                    guard let info = try pass.folder.info(name) else { return }
-                    pass.items.append(Item(name: name, isFinished: true, recordedMs: min(info.modifiedMs, pass.now), bytes: bytes, hasMedia: false))
+                    pass.items.append(Item(name: name, folder: try directory.info().identity, isFinished: true, recordedMs: try pass.date(directory),
+                                           bytes: bytes, hasMedia: false))
                 }
             }
         }
         if let staging = try folder.directory(ShowStore.staging) {
             for name in try staging.names() where ShowPath.isSafeName(name) {
                 attempt { pass in
-                    guard let info = try staging.info(name), let draft = try staging.directory(name) else { return }
-                    pass.items.append(Item(name: name, isFinished: false, recordedMs: min(info.modifiedMs, pass.now),
+                    guard let draft = try staging.directory(name) else { return }
+                    pass.items.append(Item(name: name, folder: try draft.info().identity, isFinished: false, recordedMs: try pass.date(draft),
                                            bytes: try draft.files().reduce(0) { $0 + $1.bytes }, hasMedia: true))
                 }
             }
@@ -131,11 +134,12 @@ struct ShowCleanupPass {
         items.sort { ($0.recordedMs, $0.name) < ($1.recordedMs, $1.name) }
     }
 
-    /// When a walkthrough was recorded. The clock can have been wrong then: one from the future would stay until that day,
+    /// When a walkthrough was recorded, going by its folder's date if it can't say so itself. The clock can have been wrong then: one from the future would stay until that day,
     /// so it counts from the first cleanup that saw it, which its folder's date remembers.
-    private func date(_ session: ShowSession, _ directory: ShowDirectory) throws -> Int {
-        if session.startedAtMs <= now { return max(0, session.startedAtMs) }
-        if let modified = try directory.info(".")?.modifiedMs, modified <= now { return modified }
+    private func date(_ directory: ShowDirectory, _ startedAtMs: Int? = nil) throws -> Int {
+        if let startedAtMs, startedAtMs <= now { return max(0, startedAtMs) }
+        let modified = try directory.info().modifiedMs
+        if modified <= now { return modified }
         try directory.setModified(ms: now)
         return now
     }
@@ -182,7 +186,7 @@ struct ShowCleanupPass {
         let item = items[index]
         attempt { pass in
             guard let parent = item.isFinished ? pass.folder : try pass.folder.directory(ShowStore.staging) else { return }
-            guard let held = try pass.hold(item.name, in: parent) else { pass.items[index].isInUse = true; return }
+            guard let held = try pass.hold(item, in: parent) else { pass.items[index].isInUse = true; return }
             if item.isFinished, try held.isKept { pass.noteKept(index); return }
             try withExtendedLifetime(held) { try pass.store.discard(item.name, from: parent, reclaimed: &pass.result.reclaimedBytes) }
             pass.items[index].bytes = 0
@@ -201,17 +205,18 @@ struct ShowCleanupPass {
     private mutating func expireMedia(_ index: Int) {
         let item = items[index]
         attempt { pass in
-            guard let held = try pass.hold(item.name, in: pass.folder) else { pass.items[index].isInUse = true; return }
+            guard let held = try pass.hold(item, in: pass.folder) else { pass.items[index].isInUse = true; return }
             if try held.isKept { pass.noteKept(index); return }
             var session = try held.session(named: item.name)
-            let media = session.media(among: try held.files().map(\.path)), before = pass.result.reclaimedBytes
+            let media = session.media(among: try held.files().map(\.path))
             session.expireRecording()
             func update() throws {
                 try held.write(session.encoded(), to: ShowStore.timeline)
                 for (path, content) in try pass.store.documents(session) { try held.write(content, to: path.rawValue) }
             }
             func erase() throws { for path in media { try held.remove(path, reclaimed: &pass.result.reclaimedBytes) } }
-            defer { pass.items[index].bytes -= pass.result.reclaimedBytes - before }
+            // Counted again, since the rewritten files can have grown or shrunk.
+            defer { if let files = try? held.files() { pass.items[index].bytes = files.reduce(0) { $0 + $1.bytes } } }
             do { try update() } catch let error as POSIXError where [.ENOSPC, .EDQUOT].contains(error.code) {
                 // The disk is too full to say so first, and the video is what fills it. Its empty file stays until it is
                 // said, so that the next cleanup knows if this one can't.
@@ -224,7 +229,12 @@ struct ShowCleanupPass {
         }
     }
 
-    /// The folder `name`, held alone; nil when it is in use, or gone.
+    /// The folder that was found as `item`, held alone; nil when it is in use, or gone, even if another took its name.
+    private func hold(_ item: Item, in parent: ShowDirectory) throws -> ShowDirectory? {
+        guard let held = try hold(item.name, in: parent), try held.info().identity == item.folder else { return nil }
+        return held
+    }
+
     private func hold(_ name: String, in parent: ShowDirectory) throws -> ShowDirectory? {
         do { return try ShowStore.hold(name, in: parent, .exclusive, patience: .zero) } catch let error as ShowStoreError
             where [.inUse, .notFound].contains(error) { return nil }
@@ -238,12 +248,14 @@ extension ShowSession {
         let recording = artifacts.first { $0.kind == .recording }?.file?.rawValue
         let others = Set((artifacts.filter { $0.kind != .recording }.compactMap(\.file) + frames.flatMap { [$0.file, $0.cleanFile, $0.detail?.file].compactMap(\.self) })
             .map { $0.rawValue.lowercased() } + [ShowStore.timeline])
-        return files.filter { path in
-            var parts = path.lowercased().split(separator: ".")
-            if parts.last == "partial" { parts.removeLast() }
-            let isMedia = parts.count > 1 && ["mp4", "mov", "m4v", "m4a", "aac", "caf", "wav"].contains(parts.last)
-            return (path == recording || isMedia) && !others.contains(path.lowercased())
-        }
+        return files.filter { ($0 == recording || Self.isMedia($0)) && !others.contains($0.lowercased()) }
+    }
+
+    /// Whether `path` is named as a video or audio file.
+    static func isMedia(_ path: String) -> Bool {
+        var parts = path.lowercased().split(separator: ".")
+        if parts.last == "partial" { parts.removeLast() }
+        return parts.count > 1 && ["mp4", "mov", "m4v", "m4a", "aac", "caf", "wav"].contains(parts.last)
     }
 
     /// The same walkthrough once its recording was removed.

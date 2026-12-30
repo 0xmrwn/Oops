@@ -46,13 +46,16 @@ final class ShowDirectory: Sendable {
     func unlock() { flock(descriptor, LOCK_UN) }
 
     /// Whether `name` is still this very folder. One that waited for a lock may have been deleted or moved meanwhile.
-    func contains(_ directory: ShowDirectory, as name: String) throws -> Bool {
-        var held = stat()
-        guard fstat(directory.descriptor, &held) == 0 else { throw Self.error() }
-        return try info(name).map { $0.st_ino == held.st_ino && $0.st_dev == held.st_dev } ?? false
-    }
+    func contains(_ directory: ShowDirectory, as name: String) throws -> Bool { try info(name)?.identity == directory.info().identity }
 
     // MARK: Looking
+
+    /// What this folder itself is.
+    func info() throws -> stat {
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { throw Self.error() }
+        return info
+    }
 
     /// What is at `name`, a link being just a link; nil when nothing is.
     func info(_ name: String) throws -> stat? {
@@ -138,7 +141,7 @@ final class ShowDirectory: Sendable {
     /// Copies what `source` holds to a new file at `path`, creating the folders on the way.
     func copy(_ source: FileHandle, to path: String) throws {
         guard let (folder, name) = try locate(path, creating: true) else { throw ShowStoreError.unsafeFile }
-        try folder.create(name, exclusive: true) { file in
+        try folder.create(name) { file in
             // Not `FileHandle.read`, whose buffers would pile up for the length of a video.
             let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 1 << 20, alignment: 1)
             defer { buffer.deallocate() }
@@ -155,8 +158,11 @@ final class ShowDirectory: Sendable {
     /// Replaces the file at `path` whole: a crash leaves the old one or the new one.
     func write(_ data: Data, to path: String) throws {
         guard let (folder, name) = try locate(path) else { throw ShowStoreError.unsafeFile }
+        // One left by a crash goes first, rather than being written over: only a new file is surely nobody else's.
         let temporary = ".writing"
-        try folder.create(temporary, exclusive: false) { file in try data.withUnsafeBytes { try file.write($0) } }
+        var bytes = 0
+        try folder.remove(named: temporary, reclaimed: &bytes)
+        try folder.create(temporary) { file in try data.withUnsafeBytes { try file.write($0) } }
         try folder.move(temporary, to: folder, as: name)
     }
 
@@ -174,8 +180,8 @@ final class ShowDirectory: Sendable {
         }
     }
 
-    private func create(_ name: String, exclusive: Bool, _ fill: (NewFile) throws -> Void) throws {
-        let new = openat(descriptor, name, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC | (exclusive ? O_EXCL : O_TRUNC), 0o600)
+    private func create(_ name: String, _ fill: (NewFile) throws -> Void) throws {
+        let new = openat(descriptor, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard new >= 0 else { throw Self.error() }
         defer { close(new) }
         try fill(NewFile(descriptor: new))
@@ -190,14 +196,21 @@ final class ShowDirectory: Sendable {
         guard fsync(file) == 0 else { throw Self.error() }
     }
 
-    /// Leaves every folder and file below to their owner alone, and refuses anything else: a link, a pipe, a socket.
+    /// Leaves every folder and file below to their owner alone, and refuses anything else: a link, a pipe, a
+    /// socket, or a file that has another name elsewhere, whose permissions and content aren't only the store's.
     func makePrivate() throws {
         guard fchmod(descriptor, 0o700) == 0 else { throw Self.error() }
         for name in try names() {
             if let folder = try directory(name) { try folder.makePrivate(); continue }
-            guard let file = try file(name) else { throw ShowStoreError.unsafeFile }
+            guard let file = try file(name), try Self.isOnlyName(of: file.fileDescriptor) else { throw ShowStoreError.unsafeFile }
             guard fchmod(file.fileDescriptor, 0o600) == 0 else { throw Self.error() }
         }
+    }
+
+    private static func isOnlyName(of file: Int32) throws -> Bool {
+        var info = stat()
+        guard fstat(file, &info) == 0 else { throw error() }
+        return info.st_nlink == 1
     }
 
     func setModified(ms: Int) throws {
@@ -211,7 +224,8 @@ final class ShowDirectory: Sendable {
         guard renameat(descriptor, name, folder.descriptor, newName) == 0 else { throw Self.error() }
     }
 
-    /// Leaves the file at `path` with nothing in it, which a full disk allows, and adds what that freed to `reclaimed`.
+    /// Leaves the file at `path` with nothing in it, which a full disk allows, and adds what that freed to `reclaimed`. One
+    /// that has another name elsewhere is left as it is: emptying it would free nothing of the store's.
     func empty(_ path: String, reclaimed: inout Int) throws {
         guard let (folder, name) = try locate(path) else { return }
         try folder.empty(named: name, reclaimed: &reclaimed)
@@ -222,6 +236,7 @@ final class ShowDirectory: Sendable {
         let file = openat(descriptor, name, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard file >= 0 else { throw Self.error() }
         defer { close(file) }
+        guard try Self.isOnlyName(of: file) else { return }
         guard ftruncate(file, 0) == 0 else { throw Self.error() }
         reclaimed += Int(info.st_size)
     }
@@ -246,6 +261,12 @@ final class ShowDirectory: Sendable {
 }
 
 extension stat {
+    struct Identity: Equatable, Sendable {
+        let device: dev_t
+        let number: ino_t
+    }
+
     var kind: mode_t { st_mode & S_IFMT }
+    var identity: Identity { Identity(device: st_dev, number: st_ino) }
     var modifiedMs: Int { Int(st_mtimespec.tv_sec) * 1_000 + Int(st_mtimespec.tv_nsec) / 1_000_000 }
 }
