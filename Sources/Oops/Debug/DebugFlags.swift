@@ -37,6 +37,8 @@ enum DebugFlags {
     static var showAccess: String? { string("DebugShowAccess") }
     /// `-DebugShowFails start|recording|saving`: the rehearsed capture fails there.
     static var showFails: String? { string("DebugShowFails") }
+    /// `-DebugShowScript <file.json>`: records one display by itself, without the real pointer, keys or clipboard (`ShowScript`).
+    static var showScript: String? { string("DebugShowScript") }
 
     // MARK: Dictation
 

@@ -15,8 +15,11 @@ struct ShowTarget: Equatable {
     /// The display the pointer is on.
     static func underPointer() -> ShowTarget? {
         let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }), let id = screen.displayID,
-              let mode = CGDisplayCopyDisplayMode(id) else { return nil }
+        return NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }.flatMap(on)
+    }
+
+    static func on(_ screen: NSScreen) -> ShowTarget? {
+        guard let id = screen.displayID, let mode = CGDisplayCopyDisplayMode(id) else { return nil }
         let bounds = CGDisplayBounds(id)
         return ShowTarget(id: id, name: screen.localizedName, display: ShowDisplay(
             bounds: ShowRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: bounds.height),
