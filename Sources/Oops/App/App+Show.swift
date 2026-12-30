@@ -59,7 +59,7 @@ extension AppDelegate {
         if isRehearsingShow { return ShowRehearsal(failing: DebugFlags.showFails) }
         guard let script else { return ShowWalkthrough(store: store, transcribe: transcribe) }
         return ShowWalkthrough(store: store, transcribe: transcribe) {
-            ShowRecorder(folder: $0, source: script.voice, pointer: ShowPointerRecorder { script.pointer })
+            ShowRecorder(folder: $0, screen: ShowScreenStream(showsPointer: false), source: script.voice, pointer: ShowPointerRecorder { script.pointer })
         }
     }
 

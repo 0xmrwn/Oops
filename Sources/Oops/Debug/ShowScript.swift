@@ -12,7 +12,8 @@ import Synchronization
 ///      "steps": [{"at": 0, "x": 0.5, "y": 0.4}, {"at": 0.5, "do": "press"}, {"at": 4, "do": "mark"}, {"at": 9, "do": "press"}]}
 ///
 /// `do` is press, mark, discard or copy. `x` and `y` are where the pointer is by then, as parts of the display. The
-/// folder gets `Show`, the store, and `events.jsonl`.
+/// folder gets `Show`, the store, and `events.jsonl`, whose last event is done. The movie shows no pointer: the system
+/// only draws the real one.
 @MainActor final class ShowScript {
     struct Plan: Decodable {
         struct Step: Decodable {
@@ -43,7 +44,11 @@ import Synchronization
         FileManager.default.createFile(atPath: events.path, contents: nil)
     }
 
-    var target: ShowTarget? { NSScreen.screens.first { $0.localizedName == plan.display }.flatMap(ShowTarget.on) }
+    /// Nothing when two displays have that name: one of them could be the one the person is on.
+    var target: ShowTarget? {
+        let named = NSScreen.screens.filter { $0.localizedName == plan.display }
+        return named.count == 1 ? ShowTarget.on(named[0]) : nil
+    }
 
     nonisolated var pointer: CGPoint { place.withLock { $0 } }
 
@@ -57,11 +62,11 @@ import Synchronization
         Task {
             // The capsule's panel and the shortcuts settle first.
             try? await Task.sleep(for: .seconds(1))
-            guard let bounds = target?.frame else { return note("no display") }
+            guard let bounds = target?.frame else { return note("no such display, or more than one") }
             let start = ContinuousClock.now
             var from = CGPoint(x: bounds.midX, y: bounds.midY)
             place.withLock { [from] in $0 = from }
-            watch(show)
+            let watching = watch(show)
             for step in plan.steps {
                 if let x = step.x, let y = step.y {
                     let to = CGPoint(x: bounds.minX + bounds.width * x, y: bounds.minY + bounds.height * y)
@@ -80,6 +85,11 @@ import Synchronization
                 default: note("unknown step")
                 }
             }
+            // The last step's outcome, and the copy that follows it.
+            while [.starting, .recording, .finalizing].contains(show.take.phase) { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .seconds(1))
+            watching.cancel()
+            note("done")
         }
     }
 
@@ -94,10 +104,10 @@ import Synchronization
     }
 
     /// Notes each phase and each change of the clipboard.
-    private func watch(_ show: ShowController) {
+    private func watch(_ show: ShowController) -> Task<Void, Never> {
         Task {
             var phase = show.take.phase, count = clipboard.changeCount
-            while true {
+            while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(5))
                 if show.take.phase != phase { phase = show.take.phase; note("\(phase)") }
                 if clipboard.changeCount != count { count = clipboard.changeCount; note("copied: " + (clipboard.string(forType: .string) ?? "")) }

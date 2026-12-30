@@ -25,7 +25,8 @@ int main(int c, char **v) { @autoreleasepool {
     if (!d) { puts("no API"); return 1; }
     d.queue = dispatch_get_main_queue(); d.name = @"Oops Test"; d.maxPixelsWide = 3840; d.maxPixelsHigh = 2160;
     d.sizeInMillimeters = CGSizeMake(600, 340); d.productID = 0x4f50; d.vendorID = 0x4f50; d.serialNum = 1;
-    CGVirtualDisplay *x = [[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:d];
+    // The display goes when this does, so it must outlast its last use.
+    __attribute__((objc_precise_lifetime)) CGVirtualDisplay *x = [[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:d];
     CGVirtualDisplaySettings *s = [NSClassFromString(@"CGVirtualDisplaySettings") new]; s.hiDPI = 1;
     s.modes = @[[[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:1920 height:1080 refreshRate:60]];
     BOOL ok = [x applySettings:s];
