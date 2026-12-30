@@ -14,15 +14,19 @@ import XCTest
         let idle = await recorder.recorded(from: 0)
         XCTAssertEqual(idle, [], "nothing records yet")
         try await recorder.start()
-        var first: [Float] = []
-        let deadline = ContinuousClock.now + .seconds(2)
-        while first.isEmpty, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-            first = await recorder.recorded(from: 0)
+        // A busy machine can hold the file's thread back, so each read waits for its samples.
+        func samples(from offset: Int) async throws -> [Float] {
+            var read: [Float] = []
+            let deadline = ContinuousClock.now + .seconds(10)
+            while read.isEmpty, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                read = await recorder.recorded(from: offset)
+            }
+            return read
         }
+        let first = try await samples(from: 0)
         XCTAssertFalse(first.isEmpty)
-        try await Task.sleep(for: .milliseconds(60))
-        let next = await recorder.recorded(from: first.count), all = await recorder.recorded(from: 0)
+        let next = try await samples(from: first.count), all = await recorder.recorded(from: 0)
         XCTAssertFalse(next.isEmpty, "the recording grew")
         XCTAssertEqual(Array(all.prefix(first.count + next.count)), first + next)
         let past = await recorder.recorded(from: all.count + 16_000)
