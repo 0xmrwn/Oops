@@ -12,12 +12,20 @@ import OSLog
     private var handler: EventHandlerRef?
     private var refs: [ShowCommand: EventHotKeyRef] = [:]
     private var chords: [ShowCommand: Shortcut] = [:]
+    private var wanted: [ShowCommand: Shortcut] = [:]
+    /// Nothing is registered while it is set, as while Settings records a shortcut; what is wanted comes back after.
+    var isSuspended = false { didSet { if isSuspended != oldValue { apply() } } }
+    /// The chords the system holds for Show now.
+    var registered: [ShowCommand: Shortcut] { chords }
     private var holds = HotkeyHolds<ShowCommand, ContinuousClock.Instant>(ShowCommand.allCases)
     private var releaseWatch: Task<Void, Never>?
 
     /// Registers exactly `wanted`. A command that stays keeps its registration, so keys held across a change of phase
     /// are still one press.
-    func arm(_ wanted: [ShowCommand: Shortcut]) {
+    func arm(_ wanted: [ShowCommand: Shortcut]) { self.wanted = wanted; apply() }
+
+    private func apply() {
+        let wanted = isSuspended ? [:] : wanted
         for (command, ref) in refs where wanted[command] != chords[command] {
             UnregisterEventHotKey(ref)
             refs[command] = nil; chords[command] = nil

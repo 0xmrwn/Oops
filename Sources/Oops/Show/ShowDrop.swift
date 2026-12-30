@@ -164,7 +164,8 @@ extension ShowFailure {
         announce("Mark \(count)")
     }
 
-    func leave() { panel.hide() }
+    /// Another feature may have taken the capsule over since: it stays.
+    func leave() { if owner.claimant == .show { panel.hide() } }
 
     /// Says which display is recorded, in the capsule and around the display itself, then makes room for the voice.
     private func introduce(_ target: ShowTarget?) {

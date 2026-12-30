@@ -19,7 +19,13 @@ extension AppDelegate {
         )
         hotkeys.pressed = { [weak show] in show?.perform($0) }
         menuBar?.show = { [weak show] in show }
-        endWithShortcut(show)
+        // Its chords follow the shortcuts': a change of layout moves them, and Settings recording one silences them.
+        // The shortcut is Show's switch, so a walkthrough under way ends with it.
+        shortcuts.rebound = { [weak show] live in
+            hotkeys.isSuspended = !live
+            guard live, let show else { return }
+            if ShortcutSettings.shared.shortcut(.show) == nil { show.turnedOff() } else { show.rearm() }
+        }
         return show
         #else
         return nil
@@ -32,14 +38,5 @@ extension AppDelegate {
         guard let bundleID else { return nil }
         if EditorApplicationPolicy.denied(for: .dictate).contains(bundleID) { return .appDenied }
         return turnedOff.contains(bundleID) ? .turnedOff(TurnedOffApp(name: AppScope.name(bundleID), bundleID: bundleID)) : nil
-    }
-
-    /// The shortcut is Show's switch: a walkthrough under way ends with it.
-    private func endWithShortcut(_ show: ShowController) {
-        withObservationTracking {
-            if ShortcutSettings.shared.shortcut(.show) == nil { show.turnedOff() }
-        } onChange: { [weak self, weak show] in
-            Task { @MainActor in if let show { self?.endWithShortcut(show) } }
-        }
     }
 }

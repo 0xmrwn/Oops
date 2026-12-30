@@ -10,9 +10,17 @@ import OopsCore
 }
 
 /// What macOS says.
-@MainActor struct ShowSystemAccess: ShowAccessSource {
+@MainActor final class ShowSystemAccess: ShowAccessSource {
     /// Whether the system's Screen Recording prompt has been shown: it comes up once, and after that only the list helps.
     private static let askedKey = "ShowAskedForScreen"
+    private let preflight: () -> Bool
+    private let probe: () async -> Bool
+    /// Screen Recording was taken away since this process was told it had it.
+    private var stale = false
+
+    init(preflight: @escaping () -> Bool = CGPreflightScreenCaptureAccess, probe: @escaping () async -> Bool = ShowScreenProbe.run) {
+        self.preflight = preflight; self.probe = probe
+    }
 
     func current(doubted: Bool) async -> ShowAccess {
         let microphone: ShowAccess.Microphone = switch DictationMicrophoneAccess.current {
@@ -34,7 +42,7 @@ import OopsCore
             }
         case .microphone: _ = await DictationMicrophoneAccess.requestAccess()
         case .microphoneSettings: open("Privacy_Microphone")
-        case .relaunch: Relaunch.now()
+        case .relaunch: Relaunch.now(passing: DebugFlags.showArguments)
         }
         return await current(doubted: false)
     }
@@ -46,9 +54,10 @@ import OopsCore
     /// macOS answers a process once and keeps that answer for its life, so access given while Oops runs shows only to
     /// a new one. Hex asks its helper for the same reason (`src/capture_host/screen_access.rs` at c9dc162).
     private func screen(doubted: Bool) async -> ShowAccess.Screen {
-        let here = CGPreflightScreenCaptureAccess()
-        if here, !doubted { return .granted }
-        let now = await ShowScreenProbe.run()
+        let here = preflight()
+        if here, !doubted, !stale { return .granted }
+        let now = await probe()
+        stale = here && !now
         return now ? (here ? .granted : .relaunch) : .off
     }
 }
@@ -64,7 +73,7 @@ enum ShowScreenProbe {
         guard let executable = Bundle.main.executableURL else { return false }
         let process = Process()
         process.executableURL = executable
-        process.arguments = [argument, "-DebugShow", "YES"]
+        process.arguments = [argument] + DebugFlags.showArguments
         return await withCheckedContinuation { done in
             process.terminationHandler = { done.resume(returning: $0.terminationReason == .exit && $0.terminationStatus == 0) }
             do { try process.run() } catch {

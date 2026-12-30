@@ -32,6 +32,8 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
     /// to the main thread. A held chord tells its press once.
     var invoke: ((ShortcutSettings.Action, HotkeyPhase, HotkeyInstant) -> Void)?
     var registrationFailed: ((String) -> Void)?
+    /// Told after every `register()` (true) and `suspend()` (false): chords registered elsewhere follow the same rules.
+    var rebound: ((Bool) -> Void)?
     func register() throws {
         // Keep observing even when the current layout cannot bind the shortcuts.
         if layoutObserver == nil {
@@ -45,6 +47,7 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
             }
         }
         clearRegistrations()
+        defer { rebound?(true) }
         let settings = ShortcutSettings.shared
         settings.hotkeys = self
         // Fix runs on the press, so the draft is read while the keys are still down; anything that
@@ -167,7 +170,7 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
     /// recorders catch it instead (`ShortcutConflictProbe`).
     static func taken(_ shortcut: Shortcut) -> String { ShortcutInUse.settings(shortcut) }
     /// Stops the shortcuts until the next `register()`.
-    func suspend() { clearRegistrations() }
+    func suspend() { clearRegistrations(); rebound?(false) }
     func unregister() {
         if let layoutObserver { DistributedNotificationCenter.default().removeObserver(layoutObserver) }; layoutObserver = nil
         clearRegistrations()

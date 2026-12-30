@@ -46,6 +46,13 @@ public struct ShowRun: Equatable, Sendable {
         return true
     }
 
+    /// Drops the question: an answer to it that is still on its way changes nothing. False when none was asked.
+    public mutating func withdraw() -> Bool {
+        guard isAsking(number) else { return false }
+        phase = .idle
+        return true
+    }
+
     /// Whether `take` still waits for the person to allow something.
     public func isAsking(_ take: Int) -> Bool {
         if case .permission = phase { take == number } else { false }

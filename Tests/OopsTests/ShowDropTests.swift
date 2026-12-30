@@ -27,6 +27,9 @@ import Testing
         show.show(.ready, action: nil, on: nil)
         #expect(owner.claim(.dictate, busy: { true }) { AnyView(EmptyView()) })
         #expect(!show.claim(busy: { true }), "and Show waits for them")
+        owner.panel.present()
+        show.leave()
+        #expect(owner.panel.isShown, "the drop is no longer Show's to close")
     }
 
     @Test func `clicks pass through it unless it has something to press`() {
@@ -86,7 +89,7 @@ import Testing
     }
 
     @Test func `its chords never take one that is in use`() throws {
-        let mark = try #require(ShowCommand.mark.chord), discard = try #require(ShowCommand.discard.chord)
+        let mark = ShowCommand.mark.chord, discard = ShowCommand.discard.chord
         #expect(ShowCommand.free([.mark, .discard], taken: []) == [.mark: mark, .discard: discard])
         #expect(ShowCommand.free([.mark, .discard], taken: [mark]) == [.discard: discard])
         #expect(ShowCommand.free([.discard], taken: []) == [.discard: discard])
@@ -97,6 +100,32 @@ import Testing
         #expect(toggle.modifiers == UInt32(optionKey | shiftKey))
         #expect(ShowCommand.clash(toggle, showOn: true) == nil)
         #expect(ShowCommand.defaultToggle([.dictate: toggle]) == nil, "a chord the person chose for Dictate stays Dictate's")
+    }
+
+    @Test func `its chords go quiet while a shortcut is being recorded and come back after`() {
+        let hotkeys = ShowHotkeys()
+        defer { hotkeys.arm([:]) }
+        // Chords no one presses, so the test takes nothing from the Mac it runs on.
+        let mark = Shortcut(keyCode: UInt32(kVK_F19), modifiers: Shortcut.hyper), moved = Shortcut(keyCode: UInt32(kVK_F20), modifiers: Shortcut.hyper)
+        hotkeys.arm([.mark: mark])
+        #expect(hotkeys.registered == [.mark: mark])
+        hotkeys.isSuspended = true
+        #expect(hotkeys.registered.isEmpty)
+        hotkeys.arm([.mark: moved])
+        #expect(hotkeys.registered.isEmpty, "still being recorded")
+        hotkeys.isSuspended = false
+        #expect(hotkeys.registered == [.mark: moved], "where the layout has it now")
+    }
+
+    @Test func `access taken away is noticed for as long as macOS repeats its old answer`() async {
+        var now = false
+        let access = ShowSystemAccess(preflight: { true }, probe: { now })
+        #expect(await access.current(doubted: false).screen == .granted)
+        #expect(await access.current(doubted: true).screen == .off)
+        #expect(await access.current(doubted: false).screen == .off, "not back to the old answer")
+        now = true
+        #expect(await access.current(doubted: false).screen == .granted)
+        #expect(await ShowSystemAccess(preflight: { false }, probe: { true }).current(doubted: false).screen == .relaunch)
     }
 
     @Test func `without its flag Show has no shortcut and no place in the menu's list`() {

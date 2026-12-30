@@ -20,16 +20,19 @@ enum ShowCommand: String, CaseIterable, Sendable {
 
 @MainActor extension ShowCommand {
     /// ⌥S and ⌥⇧⌫, beside ⌥⇧S. Escape stays with the app being shown.
-    var chord: Shortcut? {
+    var chord: Shortcut {
         switch self {
-        case .mark: KeyboardLayout.keyCode(for: "s").map { Shortcut(keyCode: $0, modifiers: UInt32(optionKey)) }
+        case .mark: Shortcut(keyCode: Self.key, modifiers: UInt32(optionKey))
         case .discard: Shortcut(keyCode: UInt32(kVK_Delete), modifiers: UInt32(optionKey | shiftKey))
         }
     }
 
+    /// The S key, or on a layout that types none (Cyrillic, Greek) the key it is on a US keyboard, as macOS does for its
+    /// own shortcuts: a change of layout never leaves a recording without its keys.
+    private static var key: UInt32 { KeyboardLayout.keyCode(for: "s") ?? UInt32(kVK_ANSI_S) }
+
     /// ⌥⇧S for Show itself, unless one of `others` already has it.
     static func defaultToggle(_ others: [ShortcutSettings.Action: Shortcut]) -> Shortcut? {
-        guard let key = KeyboardLayout.keyCode(for: "s") else { return nil }
         let chord = Shortcut(keyCode: key, modifiers: UInt32(optionKey | shiftKey))
         return others.contains { $0.key != .show && $0.value == chord } ? nil : chord
     }
@@ -43,7 +46,7 @@ enum ShowCommand: String, CaseIterable, Sendable {
     /// command is still in the menu.
     static func free(_ commands: [ShowCommand], taken: [Shortcut]) -> [ShowCommand: Shortcut] {
         commands.reduce(into: [:]) { free, command in
-            if let chord = command.chord, !taken.contains(chord) { free[command] = chord }
+            if !taken.contains(command.chord) { free[command] = command.chord }
         }
     }
 

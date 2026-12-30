@@ -72,8 +72,9 @@ import OSLog
         Task {
             let next = await access.request(need).need
             guard take.isAsking(number), next != need else { return }
+            // Another feature may have the capsule by now: the menu still offers what is left to allow.
             if let next {
-                if take.needs(next, take: number) { ask(next) }
+                if take.needs(next, take: number), claim() { ask(next) }
             } else if take.allowed(number), claim() {
                 update(.allowed)
             }
@@ -83,15 +84,26 @@ import OSLog
     /// Show lost its shortcut: a recording no key could stop now is discarded, as Dictate's is.
     func turnedOff() {
         discard()
-        if case .permission = take.phase { drop.leave() }
+        if take.withdraw() { drop.leave() }
     }
 
     /// Oops is quitting: nothing keeps recording, nothing is kept, and nothing starts again.
     func end() {
         ended = true
         _ = take.discard()
+        _ = take.withdraw()
         letGo()
         arm([])
+    }
+
+    /// Gives the keyboard the commands that can be used now: again once the layout or another shortcut has changed.
+    func rearm() {
+        let commands: [ShowCommand] = switch take.phase {
+        case .recording: [.mark, .discard]
+        case .starting, .finalizing: [.discard]
+        default: []
+        }
+        arm(commands)
     }
 
     private func begin() {
@@ -160,12 +172,7 @@ import OSLog
     }
 
     private func update(_ state: ShowDropState, action: DropAction? = nil) {
-        let commands: [ShowCommand] = switch take.phase {
-        case .recording: [.mark, .discard]
-        case .starting, .finalizing: [.discard]
-        default: []
-        }
-        arm(commands)
+        rearm()
         drop.show(state, action: action, on: recorded)
     }
 }

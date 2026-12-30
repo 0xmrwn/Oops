@@ -167,6 +167,34 @@ import Testing
         try await bench.record()
     }
 
+    @Test func `an answer that comes while another feature has the drop says nothing there`() async throws {
+        let bench = ShowBench()
+        bench.access.access = ShowAccess(screen: .off, microphone: .undetermined)
+        bench.show.toggle()
+        try await until { bench.show.take.phase == .permission(.screen) }
+        bench.drop.free = false
+        bench.access.answers = [ShowAccess(screen: .granted, microphone: .undetermined), ShowAccess(screen: .granted, microphone: .granted)]
+        bench.show.allow()
+        try await until { bench.show.take.phase == .permission(.microphone) }
+        bench.show.allow()
+        try await until { bench.show.take.phase == .idle }
+        #expect(bench.drop.states == [.starting, .need(.screen)])
+    }
+
+    @Test func `an answer that comes once Show is off changes nothing`() async throws {
+        let bench = ShowBench()
+        bench.access.access = ShowAccess(screen: .off, microphone: .granted)
+        bench.show.toggle()
+        try await until { bench.show.take.phase == .permission(.screen) }
+        bench.access.answers = [ShowAccess(screen: .granted, microphone: .granted)]
+        bench.show.allow()
+        bench.show.turnedOff()
+        await settle()
+        #expect(bench.access.requests == [.screen])
+        #expect(bench.show.take.phase == .idle)
+        #expect(bench.drop.states == [.starting, .need(.screen)])
+    }
+
     @Test func `a refused microphone leads to its settings`() async throws {
         let bench = ShowBench()
         bench.access.access = ShowAccess(screen: .granted, microphone: .undetermined)
