@@ -148,16 +148,17 @@ extension ShowFailure {
     private let outline = ShowOutline()
     private let pin = ShowPinFlash()
     private let follower: ShowPointerFollower
+    private let pointer: () -> CGPoint
     /// The display the capsule was last placed on, until it leaves.
     private var placed: ShowTarget?
     private var introduction: Task<Void, Never>?
     private var panel: CapsulePanel { owner.panel }
 
-    init(owner: DropOwner, loudness: DictationLoudnessFeed) {
-        self.owner = owner
+    init(owner: DropOwner, loudness: DictationLoudnessFeed, pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation }) {
+        self.owner = owner; self.pointer = pointer
         let model = ShowDropModel(loudness: loudness)
         self.model = model
-        follower = ShowPointerFollower(panel: owner.panel) { model.look = $0 }
+        follower = ShowPointerFollower(panel: owner.panel, pointer: pointer) { model.look = $0 }
     }
 
     func claim(busy: @escaping () -> Bool) -> Bool {
@@ -189,7 +190,7 @@ extension ShowFailure {
     func marked(_ count: Int) {
         model.marks = count
         // A pointer on another display marks no place.
-        let pointer = NSEvent.mouseLocation
+        let pointer = pointer()
         if let screen = placed?.screen, NSMouseInRect(pointer, screen.frame, false) { pin.flash(count, at: pointer, on: screen) }
         announce("Mark \(count)")
     }

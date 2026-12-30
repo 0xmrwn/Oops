@@ -6,20 +6,24 @@ extension AppDelegate {
     func makeShow() -> ShowController? {
         #if DEBUG
         guard DebugFlags.show else { return nil }
-        let store = ShowStore(root: URL.applicationSupportDirectory.appending(path: "oops/Show", directoryHint: .isDirectory),
+        let script = ShowScript(DebugFlags.showScript)
+        let store = ShowStore(root: script?.root ?? URL.applicationSupportDirectory.appending(path: "oops/Show", directoryHint: .isDirectory),
                               documents: ShowDocuments.write)
         showSweep = ShowSweep(store: store)
         let loudness = DictationLoudnessFeed(), hotkeys = ShowHotkeys()
         let access: any ShowAccessSource = DebugFlags.showAccess.flatMap(ShowRehearsedAccess.init) ?? ShowSystemAccess()
         let show = ShowController(
-            access: access, target: ShowTarget.underPointer,
+            access: access, target: { script.map(\.target) ?? ShowTarget.underPointer() },
             refusal: {
+                // A script records its own display, whatever the person has in front.
+                if script != nil { return nil }
                 let app = NSWorkspace.shared.frontmostApplication
                 return Self.showRefusal(bundleID: app?.bundleIdentifier, turnedOff: AppScope.current)
             },
-            makeCapture: { [weak self] in Self.makeCapture(store) { try await self?.narration($0) } }, drop: ShowDropOwner(owner: drop, loudness: loudness), loudness: loudness,
-            arm: { hotkeys.arm(ShowCommand.free($0, taken: ShowCommand.taken)) }, status: { [weak self] in self?.preferences.status = $0 },
-            clipboard: Self.isRehearsingShow ? ShowRehearsal.clipboard : .general,
+            makeCapture: { [weak self] in Self.makeCapture(store, script) { try await self?.narration($0) } },
+            drop: ShowDropOwner(owner: drop, loudness: loudness) { script?.mouse ?? NSEvent.mouseLocation }, loudness: loudness,
+            arm: { if script == nil { hotkeys.arm(ShowCommand.free($0, taken: ShowCommand.taken)) } }, status: { [weak self] in self?.preferences.status = $0 },
+            clipboard: script?.clipboard ?? (Self.isRehearsingShow ? ShowRehearsal.clipboard : .general),
             recall: { id in Self.isRehearsingShow ? ShowRehearsal.handoff : try await Task.detached { try store.handoff(id) }.value }
         )
         hotkeys.pressed = { [weak show] in show?.perform($0) }
@@ -32,6 +36,7 @@ extension AppDelegate {
             if ShortcutSettings.shared.shortcut(.show) == nil { show.turnedOff() } else { show.rearm() }
         }
         keepWhenLeaving(show)
+        script?.run(show)
         return show
         #else
         return nil
@@ -50,9 +55,12 @@ extension AppDelegate {
     /// A forced access or failure is a rehearsal, which records nothing.
     private static var isRehearsingShow: Bool { DebugFlags.showAccess != nil || DebugFlags.showFails != nil }
 
-    private static func makeCapture(_ store: ShowStore, transcribe: @escaping ShowWalkthrough.Transcribe) -> any ShowCapture {
+    private static func makeCapture(_ store: ShowStore, _ script: ShowScript?, transcribe: @escaping ShowWalkthrough.Transcribe) -> any ShowCapture {
         if isRehearsingShow { return ShowRehearsal(failing: DebugFlags.showFails) }
-        return ShowWalkthrough(store: store, transcribe: transcribe)
+        guard let script else { return ShowWalkthrough(store: store, transcribe: transcribe) }
+        return ShowWalkthrough(store: store, transcribe: transcribe) {
+            ShowRecorder(folder: $0, screen: ShowScreenStream(showsPointer: false), source: script.voice, pointer: ShowPointerRecorder { script.pointer })
+        }
     }
 
     /// The words of a walkthrough's voice, from a model on this Mac; nil without one.

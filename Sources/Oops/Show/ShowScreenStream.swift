@@ -20,6 +20,8 @@ protocol ShowScreenSource: AnyObject, Sendable {
 /// are recorded like any app's.
 final class ShowScreenStream: NSObject, ShowScreenSource, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "oops.show.screen", qos: .userInitiated)
+    /// Whether the movie has the pointer in it.
+    private let showsPointer: Bool
     // Set before the stream starts, and by nothing after it.
     private var frame: ShowPictures?
     private var clean: ShowPictures?
@@ -29,10 +31,12 @@ final class ShowScreenStream: NSObject, ShowScreenSource, SCStreamOutput, SCStre
 
     private struct Running: @unchecked Sendable { let streams: [SCStream]; let windows: any NSObjectProtocol }
 
+    init(showsPointer: Bool = true) { self.showsPointer = showsPointer }
+
     func start(_ target: ShowTarget, frame: @escaping ShowPictures, clean: @escaping ShowPictures, stopped: @escaping @Sendable () -> Void) async throws {
         self.frame = frame; self.clean = clean; self.stopped = stopped
         let filter = try await Self.filter(target.id), movie = ShowMovie(display: target.display)
-        let small = SCStream(filter: filter, configuration: Self.configuration(movie.width, movie.height, pointer: true), delegate: self)
+        let small = SCStream(filter: filter, configuration: Self.configuration(movie.width, movie.height, pointer: showsPointer), delegate: self)
         let whole = SCStream(filter: filter, configuration: Self.configuration(target.display.pixelWidth, target.display.pixelHeight, pointer: false), delegate: self)
         cleanStream = whole
         for stream in [small, whole] { try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue) }

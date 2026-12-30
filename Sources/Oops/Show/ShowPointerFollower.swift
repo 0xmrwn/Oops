@@ -7,12 +7,16 @@ import QuartzCore
 /// rests changes nothing.
 @MainActor final class ShowPointerFollower {
     private let panel: CapsulePanel
+    private let pointer: () -> CGPoint
     private let looked: (CGSize) -> Void
     private var link: CADisplayLink?
     private var last: CFTimeInterval?
     private var look = CGSize.zero
 
-    init(panel: CapsulePanel, looked: @escaping (CGSize) -> Void) { self.panel = panel; self.looked = looked }
+    /// `pointer` is in screen points.
+    init(panel: CapsulePanel, pointer: @escaping () -> CGPoint = { NSEvent.mouseLocation }, looked: @escaping (CGSize) -> Void) {
+        self.panel = panel; self.pointer = pointer; self.looked = looked
+    }
 
     func start() {
         guard link == nil else { return }
@@ -27,7 +31,7 @@ import QuartzCore
     @objc private func tick(_ link: CADisplayLink) {
         let dt = last.map { link.timestamp - $0 } ?? 0
         last = link.timestamp
-        step(pointer: NSEvent.mouseLocation, dt: dt)
+        step(pointer: pointer(), dt: dt)
     }
 
     /// One frame, `dt` seconds after the last, with the pointer at `pointer` in screen points.
