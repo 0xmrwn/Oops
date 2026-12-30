@@ -7,7 +7,6 @@ extension MenuBar {
     private enum Tag { static let separator = 0x5401, header = 0x5402, toggle = 0x5403, mark = 0x5404, discard = 0x5405, allow = 0x5406, copy = 0x5407, all = 0x5408 }
 
     func installShowItems(in menu: NSMenu) {
-        guard ShortcutSettings.Action.available.contains(.show) else { return }
         let toggle = NSMenuItem(title: "", action: #selector(toggleShow), keyEquivalent: "")
         let mark = NSMenuItem(title: "Mark this moment", action: #selector(markShow), keyEquivalent: "")
         let discard = NSMenuItem(title: "Discard walkthrough", action: #selector(discardShow), keyEquivalent: "")

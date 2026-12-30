@@ -84,7 +84,7 @@ cat >"$APP/Contents/Info.plist" <<'PLIST'
 <key>LSUIElement</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSAccessibilityUsageDescription</key><string>Correct and revert text in the focused message composer when you press your Oops shortcuts.</string>
-<key>NSMicrophoneUsageDescription</key><string>Oops listens while you dictate, and only then.</string>
+<key>NSMicrophoneUsageDescription</key><string>Oops listens while you dictate or record a walkthrough, and only then.</string>
 <key>NSAppleEventsUsageDescription</key><string>Oops pauses this player while you dictate and resumes it after, when you choose Pause media.</string>
 </dict></plist>
 PLIST

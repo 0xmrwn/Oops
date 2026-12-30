@@ -6,10 +6,12 @@ Each `## ` heading is a release, newest first, version only (no dates). Under it
 
 ## 0.4.1 (unreleased)
 
-A dictation log for training a transcriber, and a Fix in Word now undoes in one step.
+Show an agent what you mean by recording your screen as you talk, and a Fix in Word now undoes in one step.
 
 ### Added
 
+- **Show** records a display while you talk and point, then copies a few sentences you can paste to a coding agent on your Mac. The agent finds your words, a picture of each moment you marked with ⌥S, and the video. Everything stays on your Mac, and the words are written by a speech model on it. Show is off until you record a shortcut for it in Settings → Show.
+- Settings → Show → **Walkthroughs** lists what you recorded, to copy again, keep, export or delete, and sets how long videos and the rest are kept.
 - Run a saved **Action** with the installed **Codex CLI**. ChatGPT sign-in requires Plus or Pro. Oops starts Codex only for the action and does not keep a Codex process running in the background. If it stops, Oops reports where the action failed without showing draft or account details.
 - A **Dictation log** in Settings → General → Debug tools keeps each dictation on this Mac: its audio as the speech model heard it, the model's transcript and the text Oops wrote. It has its own switch, separate from the debug log, and is off until you turn it on. Nothing leaves your Mac.
 

@@ -12,6 +12,10 @@ sends the message.
 It also takes dictation: hold the Dictate shortcut, talk, and Oops writes what
 you said where you're typing. Dictate is off until you give it a shortcut.
 
+And it can show an agent what you mean: Show records a display while you talk and
+point, then copies a few sentences that send a coding agent on your Mac to what
+you said and showed. It is off until you give it a shortcut too.
+
 Apple silicon, macOS 26 or later. Written in Swift, with SwiftUI and AppKit.
 
 ## How correction works
@@ -56,6 +60,25 @@ Local rules can remove filler words and turn spoken formatting and symbols into
 text. Clean up with AI sends the transcript, never the audio, to your chosen
 provider.
 
+## How Show works
+
+Press the Show shortcut to record the display your pointer is on, and again to
+stop. **⌥S** marks a moment: the agent gets a picture of it, a close-up around
+the pointer and the place of your mark in what you said. **⌥⇧⌫** discards the
+recording. Both work only while you record, and the menu bar has them too.
+
+Once you stop, Oops writes a folder with the narrated video, the pictures, the
+transcript and a README that ties them together, and copies a short text naming
+that folder. Paste it to any agent that can read files on the Mac; nothing has to
+be installed for it. An agent that can't play video reads the pictures and the
+words. If you copied something else in the meantime, Oops leaves it alone and
+offers a button instead.
+
+The words come from a speech model on the Mac, even where Dictate uses OpenAI.
+Without one, the walkthrough is still saved and says that its transcript is
+missing. Settings → Show → Walkthroughs lists them, to copy again, keep, export or
+delete.
+
 ## Providers
 
 | Connection | Request path |
@@ -83,11 +106,25 @@ still apply.
 
 Dictate needs the microphone. macOS asks for it only once Dictate has a
 shortcut, so using Oops for corrections alone never shows the prompt. Oops
-listens only while you dictate and does not keep the audio. With an OpenAI
+listens only while you dictate and does not keep that audio. With an OpenAI
 model, the audio is sent to OpenAI for transcription. The dictation history
 stores transcripts on the Mac, for 7 days by default, and can be turned off.
 Choosing Pause media makes macOS ask whether Oops may control Music, Spotify or
 VLC, which it pauses while you dictate.
+
+Show needs Screen Recording and the microphone, and asks for them the first time
+you use it. It records the whole display, including any notification or window
+that appears on it, but not Oops's own capsule. Next to the picture and your
+voice it saves where the pointer went and when you marked, not which apps were
+open or what you typed. It won't start over a password manager or an app Oops is
+turned off in. Oops sends none of it anywhere. What the agent you paste to does
+with the files is up to that agent.
+
+Walkthroughs are kept in `~/Library/Application Support/oops/Show/`, readable only
+by your user account. Videos go after 1 day, and the pictures and words after 7,
+or sooner if they take more than 2 GB together; Settings changes all three. One
+you choose to keep stays until you delete it. An exported copy is yours, and Oops
+never touches it.
 
 Clipboard-based capture and replacement temporarily use the system clipboard.
 Oops saves its contents first and restores them only while it still owns the
