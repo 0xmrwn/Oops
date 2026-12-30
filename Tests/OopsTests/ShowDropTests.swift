@@ -60,7 +60,7 @@ import Testing
     @Test func `clicks go through the capsule until it has left`() async throws {
         let (owner, show) = drop()
         #expect(show.claim(busy: { false }))
-        show.show(.ready, action: nil, on: nil)
+        show.show(.ready(nil), action: nil, on: nil)
         owner.panel.hide()
         try await Task.sleep(for: .milliseconds(80))
         #expect(owner.panel.panel.ignoresMouseEvents, "it is still leaving")
