@@ -33,6 +33,7 @@ extension MenuBar {
         default: "Record a walkthrough"
         }
         toggle.image = Self.symbol(phase == .recording ? "stop.circle" : ShortcutSettings.Action.show.symbol)
+        toggle.representedObject = show?.offer
         showChord(.show, on: toggle)
         let free = ShowCommand.free(ShowCommand.allCases, taken: ShowCommand.taken)
         for (tag, command, shown) in [(Tag.mark, ShowCommand.mark, phase == .recording),
@@ -57,7 +58,11 @@ extension MenuBar {
     var canToggleShow: Bool { show()?.take.phase != .finalizing }
 
     // Each lets the menu close first, so the menu itself isn't what is recorded or marked.
-    @objc func toggleShow() { Task { await Task.yield(); show()?.toggle() } }
+    @objc func toggleShow(_ item: NSMenuItem) {
+        guard let offer = item.representedObject as? ShowOffer else { return }
+        Task { await Task.yield(); show()?.accept(offer) }
+    }
+
     @objc private func markShow() { Task { await Task.yield(); show()?.mark() } }
     @objc private func discardShow() { show()?.discard() }
     @objc private func allowShow() { Task { await Task.yield(); show()?.allow() } }
