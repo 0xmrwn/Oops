@@ -4,7 +4,7 @@ import AppKit
 import Testing
 
 /// From the first picture to a published folder, with a drawn display, a generated voice and a made-up transcript.
-@MainActor struct ShowWalkthroughTests {
+@Suite(.oneRecordingAtATime) @MainActor struct ShowWalkthroughTests {
     private let base = FileManager.default.temporaryDirectory.appending(path: "show-walkthrough-\(UUID().uuidString)", directoryHint: .isDirectory)
     private let screen = FakeScreen(), voice = FakeVoice()
     private let target = ShowTarget(id: 1, name: "Display", display: ShowDisplay(
