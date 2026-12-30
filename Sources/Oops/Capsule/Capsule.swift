@@ -298,7 +298,8 @@ private final class PassivePanel: NSPanel {
     }
     /// Takes the panel off screen, once its exit has played.
     private func remove() {
-        panel.orderOut(nil); geometry = nil; hiding = nil; neutral = false; fixedPosition = nil; panel.alphaValue = 1
+        panel.orderOut(nil); geometry = nil; hiding = nil; neutral = false; fixedPosition = nil
+        panel.alphaValue = 1; panel.ignoresMouseEvents = false
         flight?.stop(); flight = nil; fixedAnchor = nil; placedAhead = false
         pointer?.invalidate(); pointer = nil; model.hovering = false; leftAt = nil
     }

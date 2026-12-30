@@ -220,13 +220,15 @@ extension ShowFailure {
     }
 
     /// The capsule is leaving, or another feature has taken it: the panel goes back as it was found. One that leaves
-    /// stays as clear as it is, and comes back whole once it has gone.
+    /// stays as clear as it is and lets clicks through, and comes back whole once it has gone.
     private func released() {
         introduction?.cancel(); introduction = nil
         placed = nil
         follower.stop()
-        panel.panel.ignoresMouseEvents = false
-        DispatchQueue.main.async { [panel] in if panel.isShown { panel.panel.alphaValue = 1 } }
+        DispatchQueue.main.async { [owner, panel] in
+            guard panel.isShown, owner.claimant != .show else { return }
+            panel.panel.alphaValue = 1; panel.panel.ignoresMouseEvents = false
+        }
     }
 
     private func announce(_ text: String) {
