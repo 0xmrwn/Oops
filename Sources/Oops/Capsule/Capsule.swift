@@ -84,7 +84,7 @@ private final class PassivePanel: NSPanel {
     /// EyesDropView pads its glass by this much inside the panel.
     private static let inset: CGFloat = 14
     let model = CapsuleModel()
-    private let panel: NSPanel
+    let panel: NSPanel
     private var geometry: CapsulePlacement.Geometry?
     private(set) var placement: CapsulePlacement.Placement?
     private let tracker = WindowTracker()
@@ -264,7 +264,7 @@ private final class PassivePanel: NSPanel {
         RunLoop.main.add(timer, forMode: .common); pointer = timer
     }
     /// The drop inside the panel, in screen points, with room for the close badge on its rim.
-    private var dropFrame: NSRect {
+    var dropFrame: NSRect {
         let area = panel.frame.insetBy(dx: Self.inset, dy: Self.inset), width = model.width, height = EyesDropView.drop
         let x = switch centred ? .center : model.alignment.horizontal {
         case .leading: area.minX
@@ -298,7 +298,8 @@ private final class PassivePanel: NSPanel {
     }
     /// Takes the panel off screen, once its exit has played.
     private func remove() {
-        panel.orderOut(nil); geometry = nil; hiding = nil; neutral = false; fixedPosition = nil; panel.alphaValue = 1
+        panel.orderOut(nil); geometry = nil; hiding = nil; neutral = false; fixedPosition = nil
+        panel.alphaValue = 1; panel.ignoresMouseEvents = false
         flight?.stop(); flight = nil; fixedAnchor = nil; placedAhead = false
         pointer?.invalidate(); pointer = nil; model.hovering = false; leftAt = nil
     }

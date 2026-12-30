@@ -17,6 +17,7 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
     private var cancelRefs: [EventHotKeyRef] = []
     /// The modifier sets Escape is registered with, kept across re-registration.
     private var cancelChords: [UInt32] = []
+    nonisolated static let signature: OSType = 0x53545854
     /// Escape's identity, beyond any action's.
     nonisolated static let cancelIdentity: UInt32 = 0xE5C
     /// Told when Escape is pressed while it is registered.
@@ -31,6 +32,8 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
     /// to the main thread. A held chord tells its press once.
     var invoke: ((ShortcutSettings.Action, HotkeyPhase, HotkeyInstant) -> Void)?
     var registrationFailed: ((String) -> Void)?
+    /// Told after every `register()` (true) and `suspend()` (false): chords registered elsewhere follow the same rules.
+    var rebound: ((Bool) -> Void)?
     func register() throws {
         // Keep observing even when the current layout cannot bind the shortcuts.
         if layoutObserver == nil {
@@ -44,6 +47,7 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
             }
         }
         clearRegistrations()
+        defer { rebound?(true) }
         let settings = ShortcutSettings.shared
         settings.hotkeys = self
         // Fix runs on the press, so the draft is read while the keys are still down; anything that
@@ -55,6 +59,8 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
             var id = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &id)
+            // Show's own hotkeys have a handler of their own, which may sit under this one.
+            guard id.signature == HyperShortcuts.signature else { return OSStatus(eventNotHandledErr) }
             let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed), identity = id.id
             let instant: HotkeyInstant = (CaptureInstant.now(), ContinuousClock.now)
             let owner = Unmanaged<HyperShortcuts>.fromOpaque(userData).takeUnretainedValue()
@@ -83,7 +89,7 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
             }
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers,
-                                            EventHotKeyID(signature: 0x53545854, id: identity), GetEventDispatcherTarget(), 0, &ref)
+                                            EventHotKeyID(signature: Self.signature, id: identity), GetEventDispatcherTarget(), 0, &ref)
             // Not an error when another app holds the same chord: macOS registers both (see `taken`).
             Self.log.notice("register action=\(action.rawValue, privacy: .public) status=\(status, privacy: .public)")
             if status == noErr, let ref { refs.append(ref); keyCodes[action] = shortcut.keyCode } else {
@@ -106,7 +112,7 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
     private func registerCancel() {
         for modifiers in cancelChords {
             var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(DictationEscape.keyCode, modifiers, EventHotKeyID(signature: 0x53545854, id: Self.cancelIdentity),
+            let status = RegisterEventHotKey(DictationEscape.keyCode, modifiers, EventHotKeyID(signature: Self.signature, id: Self.cancelIdentity),
                                              GetEventDispatcherTarget(), 0, &ref)
             if status == noErr, let ref { cancelRefs.append(ref) }
         }
@@ -164,7 +170,7 @@ typealias HotkeyInstant = (capture: CaptureInstant, clock: ContinuousClock.Insta
     /// recorders catch it instead (`ShortcutConflictProbe`).
     static func taken(_ shortcut: Shortcut) -> String { ShortcutInUse.settings(shortcut) }
     /// Stops the shortcuts until the next `register()`.
-    func suspend() { clearRegistrations() }
+    func suspend() { clearRegistrations(); rebound?(false) }
     func unregister() {
         if let layoutObserver { DistributedNotificationCenter.default().removeObserver(layoutObserver) }; layoutObserver = nil
         clearRegistrations()

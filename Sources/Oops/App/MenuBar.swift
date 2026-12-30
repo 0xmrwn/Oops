@@ -28,6 +28,8 @@ import UniformTypeIdentifiers
     var agent: () -> AgentRun? = { nil }
     /// The Actions session, once Actions has been used: Restore last action puts back what it wrote.
     var actions: () -> ActionSession? = { nil }
+    /// Show, behind its debug flag.
+    var show: () -> ShowController? = { nil }
     /// Opens the wheel. Never the shortcut's other job, taking a ready agent result back to its draft: the menu has
     /// its own item for that.
     var chooseAction: () -> Void = {}
@@ -60,6 +62,7 @@ import UniformTypeIdentifiers
         menu.addItem(recent)
         dictateOnly = dictate + [recent]
         installActionsItems(in: menu)
+        installShowItems(in: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Turn off", action: #selector(toggleApp), keyEquivalent: "")
         menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").image = Self.symbol("gearshape")
@@ -111,6 +114,7 @@ import UniformTypeIdentifiers
         case #selector(copyOriginal): session.originalForRecovery != nil
         case #selector(pasteLast): dictation()?.canPasteLast == true
         case #selector(restoreAction): canRestoreAction
+        case #selector(toggleShow): canToggleShow
         default: true
         }
     }
@@ -122,8 +126,8 @@ import UniformTypeIdentifiers
         // Dictate's shortcut is its switch: without one, dictation is off and so is its part of the menu.
         let dictating = dictation() != nil && ShortcutSettings.shared.shortcut(.dictate) != nil
         for item in dictateOnly { item.isHidden = !dictating }
-        let acting = updateActionsItems()
-        for item in fixHeader { item.isHidden = !dictating && !acting }
+        let acting = updateActionsItems(), showing = updateShowItems()
+        for item in fixHeader { item.isHidden = !dictating && !acting && !showing }
         updateRecent(dictating ? DictationHistoryModel.shared.recent() : [])
         for item in menu.items {
             switch item.action {

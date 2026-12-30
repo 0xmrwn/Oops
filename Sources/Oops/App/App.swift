@@ -19,6 +19,8 @@ import OopsCore
     private(set) var dictation: DictationSession?
     /// Keeps the dictation's microphone open while Settings asks for it.
     private var dictationReadiness: DictationReadiness?
+    /// Made at launch behind its debug flag; nil otherwise.
+    private(set) var show: ShowController?
     /// Who has Escape armed: Dictate, an agent run, or both.
     var escapes = EscapeChords()
 
@@ -54,6 +56,7 @@ import OopsCore
         testEditor.onRestore = { [weak self] in self?.restoreInTry() }
         testEditor.onOpenSettings = { [weak self] in self?.preferences.providers.wantsProvidersPage = true }
         dictation = makeDictation()
+        show = makeShow()
         dictationReadiness = dictation?.recorder.map { DictationReadiness(recorder: $0) }
         // Fix runs on its press; its release ends nothing. Dictate hears both, at the instants they happened,
         // and Escape while it records.
@@ -66,6 +69,8 @@ import OopsCore
             case (.correct, .released): break
             case (.actions, .pressed): self?.actionsShortcut()
             case (.actions, .released): break
+            case (.show, .pressed): self?.show?.toggle()
+            case (.show, .released): break
             case (.dictate, _): self?.dictation?.shortcut(phase, at: instant.capture, now: instant.clock)
             case (.dictateAndCleanUp, _): self?.dictation?.shortcut(phase, at: instant.capture, now: instant.clock, cleanUp: true)
             }
@@ -101,6 +106,7 @@ import OopsCore
         ClaudeCode.endRunningProcesses()
         ClaudeAgent.endRunningProcesses()
         ClaudeCodeSignIn.cancel()
+        show?.end()
         session.editor.settle(timeout: 1)
         session.editor.switches.restoreAll()
         // A stuck load or transcription would hang quit, logout and updates, which is worse than any crash. Past
@@ -148,6 +154,7 @@ import OopsCore
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == CodexLogin.argument {
             CodexLogin.run(executable: CommandLine.arguments[2])
         }
+        if DebugFlags.show, CommandLine.arguments.contains(ShowScreenProbe.argument) { ShowScreenProbe.answer() }
         signal(SIGPIPE, SIG_IGN)
         KeychainPrompts.disallow()
         // Tooltips carry the explanations Settings no longer prints (the ⓘ marks): half a second,

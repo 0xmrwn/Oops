@@ -79,9 +79,10 @@ struct Shortcut: Codable, Equatable {
         /// Cleans the last dictation with the model while it is intact, or dictates one cleaned whatever Clean up says;
         /// no default, so no hotkey until one is chosen.
         case dictateAndCleanUp
-        /// Runs an action on the focused draft; no default, so Actions is off until one is chosen. Kept last: each
-        /// action's hotkey identity is its place in this list.
+        /// Runs an action on the focused draft; no default, so Actions is off until one is chosen.
         case actions
+        /// Starts and stops a walkthrough. Kept last: each action's hotkey identity is its place in this list.
+        case show
     }
 
     /// What `register()` does with an action: binds its chord, leaves it off, or reports that its
@@ -107,7 +108,7 @@ struct Shortcut: Codable, Equatable {
         // dictation until it became a menu item only: one recorded then is dropped, so it never fires or
         // blocks a chord again.
         for retired in ["restore", "pasteLast"] { UserDefaults.standard.removeObject(forKey: "Shortcut." + retired) }
-        for action in Action.allCases {
+        for action in Action.available {
             if let data = UserDefaults.standard.data(forKey: Self.key(action)), let shortcut = try? JSONDecoder().decode(Shortcut.self, from: data) {
                 custom[action] = shortcut
             }
@@ -116,9 +117,13 @@ struct Shortcut: Codable, Equatable {
     }
 
     func shortcut(_ action: Action) -> Shortcut? {
-        off.contains(action) ? nil : custom[action] ?? defaultShortcut(action)
+        guard Action.available.contains(action), !off.contains(action) else { return nil }
+        return custom[action] ?? defaultShortcut(action)
     }
-    func defaultShortcut(_ action: Action) -> Shortcut? { Self.defaultShortcut(action, w: KeyboardLayout.keyCode(for: "w")) }
+    func defaultShortcut(_ action: Action) -> Shortcut? {
+        if action == .show { return Action.available.contains(.show) ? ShowCommand.defaultToggle(custom) : nil }
+        return Self.defaultShortcut(action, w: KeyboardLayout.keyCode(for: "w"))
+    }
     /// ⌃⌘W to fix, a chord most people can press and that apps leave free (D8), when the layout has a W
     /// (`w`, its key code). Dictate has none.
     static func defaultShortcut(_ action: Action, w: UInt32?) -> Shortcut? {
@@ -144,7 +149,7 @@ struct Shortcut: Codable, Equatable {
     /// The other action already bound to `shortcut`, among the ones that register: two actions on one
     /// chord would leave one of them dead, whatever the system says.
     static func clash(_ action: Action, _ shortcut: Shortcut, with shortcuts: [Action: Shortcut]) -> Action? {
-        Action.allCases.first { other in
+        Action.available.first { other in
             other != action && shortcuts[other] == shortcut
                 && registration(other, shortcut: shortcuts[other], dictation: true) != .off
         }
@@ -157,6 +162,9 @@ struct Shortcut: Codable, Equatable {
             let others = Dictionary(uniqueKeysWithValues: Action.allCases.compactMap { other in self.shortcut(other).map { (other, $0) } })
             if let other = Self.clash(action, chosen, with: others) {
                 throw CorrectionError.message("\(chosen.label) is already in use by \(other.title). Choose another shortcut.")
+            }
+            if let command = ShowCommand.clash(chosen, showOn: action == .show || self.shortcut(.show) != nil) {
+                throw CorrectionError.message("\(chosen.label) \(command.use) in Show. Choose another shortcut.")
             }
         }
         let previous = (custom, off)
@@ -189,7 +197,7 @@ struct Shortcut: Codable, Equatable {
     /// could leave the saved set clashing with a chord the argument hides.
     static func persist(_ custom: [Action: Shortcut], off: Set<Action>, in defaults: UserDefaults) {
         guard !defaults.volatileDomain(forName: UserDefaults.argumentDomain).keys.contains(where: { $0.hasPrefix("Shortcut.") }) else { return }
-        for action in Action.allCases {
+        for action in Action.available {
             if let shortcut = custom[action], let data = try? JSONEncoder().encode(shortcut) {
                 defaults.set(data, forKey: key(action))
             } else { defaults.removeObject(forKey: key(action)) }
