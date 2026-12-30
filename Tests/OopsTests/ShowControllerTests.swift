@@ -74,7 +74,7 @@ import Testing
         let first = bench.capture
         bench.show.discard()
         try await bench.record()
-        first.failed?(.screen)
+        first.ended?(.screen); first.ended?(nil)
         #expect(bench.show.take.phase == .recording)
         #expect(bench.capture !== first)
         #expect(bench.capture.cancelled == 0)
@@ -83,7 +83,7 @@ import Testing
     @Test func `a capture that fails is let go, says so and offers another try`() async throws {
         let bench = ShowBench()
         try await bench.record()
-        bench.capture.failed?(.screen)
+        bench.capture.ended?(.screen)
         #expect(bench.show.take.phase == .failed(.screen))
         #expect(bench.capture.cancelled == 1)
         #expect(bench.armed.isEmpty)
@@ -91,6 +91,21 @@ import Testing
         retry.perform()
         try await until { bench.captures.count == 2 }
         #expect(bench.access.doubts == [false, true], "a refusal asks macOS again whether the screen is still allowed")
+    }
+
+    @Test func `a display that goes away, or a Mac that locks, keeps what was recorded`() async throws {
+        let unplugged = ShowBench(), locked = ShowBench()
+        locked.show.finish()
+        #expect(locked.show.take.phase == .idle, "nothing to finish")
+        for bench in [unplugged, locked] { try await bench.record() }
+        unplugged.capture.ended?(nil)
+        locked.show.finish()
+        for bench in [unplugged, locked] {
+            #expect(bench.show.take.phase == .finalizing)
+            try await until { bench.capture.finishing }
+            bench.capture.finish(nil)
+            try await until { bench.show.take.phase == .ready }
+        }
     }
 
     @Test func `a start or a file that fails is a failure, not a walkthrough`() async throws {
@@ -266,7 +281,7 @@ import Testing
 @MainActor final class FakeShowCapture: ShowCapture {
     let level: @Sendable () -> Float = { 0 }
     private(set) var cancelled = 0
-    private(set) var failed: (@MainActor (ShowFailure) -> Void)?
+    private(set) var ended: (@MainActor (ShowFailure?) -> Void)?
     private var begun: CheckedContinuation<ShowFailure?, Never>?, written: CheckedContinuation<ShowFailure?, Never>?
     var starting: Bool { begun != nil }
     var finishing: Bool { written != nil }
@@ -274,8 +289,8 @@ import Testing
     func start(_ failure: ShowFailure?) { begun?.resume(returning: failure); begun = nil }
     func finish(_ failure: ShowFailure?) { written?.resume(returning: failure); written = nil }
 
-    func start(on _: ShowTarget, failed: @escaping @MainActor (ShowFailure) -> Void) async throws(ShowFailure) {
-        self.failed = failed
+    func start(on _: ShowTarget, ended: @escaping @MainActor (ShowFailure?) -> Void) async throws(ShowFailure) {
+        self.ended = ended
         if let failure = await withCheckedContinuation({ begun = $0 }) { throw failure }
     }
 

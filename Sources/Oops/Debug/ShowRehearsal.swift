@@ -19,13 +19,13 @@ import OopsCore
         }
     }()
 
-    func start(on target: ShowTarget, failed: @escaping @MainActor (ShowFailure) -> Void) async throws(ShowFailure) {
+    func start(on target: ShowTarget, ended: @escaping @MainActor (ShowFailure?) -> Void) async throws(ShowFailure) {
         try? await Task.sleep(for: .milliseconds(350))
         if failing == "start" { throw .screen }
         guard failing == "recording" else { return }
         ending = Task {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { failed(.screen) }
+            if !Task.isCancelled { ended(.screen) }
         }
     }
 

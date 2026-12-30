@@ -33,8 +33,9 @@ private extension NSScreen {
 @MainActor protocol ShowCapture: AnyObject {
     /// The microphone's newest linear RMS level, read off the main thread.
     var level: @Sendable () -> Float { get }
-    /// Returns once both are recording. `failed` tells of a recording that ends by itself afterwards.
-    func start(on target: ShowTarget, failed: @escaping @MainActor (ShowFailure) -> Void) async throws(ShowFailure)
+    /// Returns once both are recording. `ended` tells, once, of a recording that can't go on: with nil, the display went
+    /// away and what was recorded is still good.
+    func start(on target: ShowTarget, ended: @escaping @MainActor (ShowFailure?) -> Void) async throws(ShowFailure)
     /// Stops recording, and returns once what was recorded is written.
     func finish() async throws(ShowFailure)
     /// Lets go of the display and the microphone at once and deletes whatever was recorded. Oops may be quitting, or

@@ -130,7 +130,7 @@ import OSLog
         let capture = makeCapture()
         self.capture = capture
         do {
-            try await capture.start(on: target) { [weak self] in self?.fail($0, take: number) }
+            try await capture.start(on: target) { [weak self] in self?.ended($0, take: number) }
         } catch {
             return fail(error, take: number)
         }
@@ -139,6 +139,13 @@ import OSLog
         loudness.start(source: capture.level)
         update(.recording)
     }
+
+    private func ended(_ failure: ShowFailure?, take number: Int) {
+        if let failure { fail(failure, take: number) } else if take.number == number { finish() }
+    }
+
+    /// Stops a recording and keeps it, if there is one: the shortcut, or a display or a Mac that is going away.
+    func finish() { if take.phase == .recording { stop() } }
 
     private func stop() {
         guard let capture, take.finish() else { return }
