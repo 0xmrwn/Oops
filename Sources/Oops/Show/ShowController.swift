@@ -53,6 +53,7 @@ import OSLog
 
     func mark() {
         guard let number = take.mark() else { return }
+        capture?.mark(number)
         drop.marked(number)
     }
 

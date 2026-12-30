@@ -13,7 +13,7 @@ import Testing
     ))
 
     private func recorder(patience: Duration = .seconds(5)) -> ShowRecorder {
-        ShowRecorder(folder: folder, screen: screen, source: voice, patience: patience)
+        ShowRecorder(folder: folder, screen: screen, source: voice, pointer: ShowPointerRecorder { CGPoint(x: 320, y: 90) }, patience: patience)
     }
 
     private var isGone: Bool { !FileManager.default.fileExists(atPath: folder.path) }
@@ -31,11 +31,18 @@ import Testing
         try await recorder.start(on: target) { _ in Issue.record("ended by itself") }
         try await Task.sleep(for: .milliseconds(1_200))
         #expect(recorder.level() > 0.1)
+        recorder.mark(1)
+        try await Task.sleep(for: .milliseconds(100))
+        recorder.mark(2)
         try await recorder.finish()
         try await expectReleased()
 
         let recording = try #require(recorder.recording)
         #expect(recording.durationMs >= 1_200)
+        #expect(recording.marks.map(\.number) == [1, 2])
+        #expect(recording.marks.map(\.position) == [ShowPoint(x: 0.5, y: 0.25), ShowPoint(x: 0.5, y: 0.25)])
+        #expect(recording.frames.map(\.mark) == [1, 2], "a mark made as it stops has its picture too")
+        #expect(recording.pointer.map(\.position) == [ShowPoint(x: 0.5, y: 0.25)], "it never moved")
         let mode = try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int
         #expect(mode == 0o700)
         let asset = AVURLAsset(url: recording.file)
@@ -153,7 +160,7 @@ private final class FakeScreen: ShowScreenSource {
     var starts: Int { state.withLock { $0.starts } }
     var isRunning: Bool { state.withLock { $0.task != nil } }
 
-    func start(_: ShowTarget, frame: @escaping @Sendable (CVPixelBuffer, CaptureInstant) -> Void, stopped: @escaping @Sendable () -> Void) async throws {
+    func start(_: ShowTarget, frame: @escaping ShowPictures, clean: @escaping ShowPictures, stopped: @escaping @Sendable () -> Void) async throws {
         try state.withLock { state in
             state.starts += 1
             if state.refuses { throw CocoaError(.featureUnsupported) }
@@ -163,7 +170,7 @@ private final class FakeScreen: ShowScreenSource {
             state.task = Task.detached {
                 var shade: Int32 = 0
                 while !Task.isCancelled {
-                    if !isBlank, let picture = Self.picture(shade) { frame(picture, .now()) }
+                    if !isBlank, let picture = Self.picture(shade) { let now = CaptureInstant.now(); frame(picture, now); clean(picture, now) }
                     shade = (shade + 8) % 256
                     try? await Task.sleep(for: .milliseconds(40))
                 }

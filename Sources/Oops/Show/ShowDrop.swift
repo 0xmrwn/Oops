@@ -120,6 +120,7 @@ extension ShowFailure {
     private let owner: DropOwner
     private let model: ShowDropModel
     private let outline = ShowOutline()
+    private let pin = ShowPinFlash()
     private let follower: ShowPointerFollower
     /// The display the capsule was last placed on, until it leaves.
     private var placed: ShowTarget?
@@ -161,6 +162,9 @@ extension ShowFailure {
 
     func marked(_ count: Int) {
         model.marks = count
+        // A pointer on another display marks no place.
+        let pointer = NSEvent.mouseLocation
+        if let screen = placed?.screen, NSMouseInRect(pointer, screen.frame, false) { pin.flash(count, at: pointer, on: screen) }
         announce("Mark \(count)")
     }
 
