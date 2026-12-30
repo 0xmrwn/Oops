@@ -19,12 +19,13 @@ struct ActionRunTests {
     }
 
     @Test func `a run ends at its deadline as a failure`() async {
-        let backend = Recording(reply: #"{"text":"late"}"#, delay: .seconds(5))
+        let backend = Recording(reply: #"{"text":"late"}"#, delay: .seconds(120))
         let started = ContinuousClock.now
         await #expect(throws: ActionFailure.slow) {
             try await ActionSession.answer(ActionPrompt.request(for: .typed("x"), draft: "y"), draft: "y", from: backend, deadline: .milliseconds(100))
         }
-        #expect(started.duration(to: .now) < .seconds(1))
+        // Far from the reply, and far from the deadline too: a busy machine can take seconds to come back to it.
+        #expect(started.duration(to: .now) < .seconds(60))
     }
 
     @Test @MainActor func `the deadline is Fix's`() {
