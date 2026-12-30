@@ -2,7 +2,7 @@ import AppKit
 import OopsCore
 
 extension AppDelegate {
-    /// Show, behind its debug flag. What records is a rehearsal until the real capture is in.
+    /// Show, behind its debug flag.
     func makeShow() -> ShowController? {
         #if DEBUG
         guard DebugFlags.show else { return nil }
@@ -14,7 +14,7 @@ extension AppDelegate {
                 let app = NSWorkspace.shared.frontmostApplication
                 return Self.showRefusal(bundleID: app?.bundleIdentifier, turnedOff: AppScope.current)
             },
-            makeCapture: { ShowRehearsal(failing: DebugFlags.showFails) }, drop: ShowDropOwner(owner: drop, loudness: loudness), loudness: loudness,
+            makeCapture: Self.makeCapture, drop: ShowDropOwner(owner: drop, loudness: loudness), loudness: loudness,
             arm: { hotkeys.arm(ShowCommand.free($0, taken: ShowCommand.taken)) }, status: { [weak self] in self?.preferences.status = $0 }
         )
         hotkeys.pressed = { [weak show] in show?.perform($0) }
@@ -26,6 +26,7 @@ extension AppDelegate {
             guard live, let show else { return }
             if ShortcutSettings.shared.shortcut(.show) == nil { show.turnedOff() } else { show.rearm() }
         }
+        keepWhenLeaving(show)
         return show
         #else
         return nil
@@ -39,4 +40,23 @@ extension AppDelegate {
         if EditorApplicationPolicy.denied(for: .dictate).contains(bundleID) { return .appDenied }
         return turnedOff.contains(bundleID) ? .turnedOff(TurnedOffApp(name: AppScope.name(bundleID), bundleID: bundleID)) : nil
     }
+
+    #if DEBUG
+    /// A forced access or failure is a rehearsal, which records nothing. Otherwise the recording stays in the temporary
+    /// folder, which only this person can read and macOS empties, until walkthroughs have a place of their own.
+    private static func makeCapture() -> any ShowCapture {
+        if DebugFlags.showAccess != nil || DebugFlags.showFails != nil { return ShowRehearsal(failing: DebugFlags.showFails) }
+        return ShowRecorder(folder: FileManager.default.temporaryDirectory.appending(path: "Show/" + UUID().uuidString.lowercased()))
+    }
+
+    /// A Mac being locked, put to sleep or handed to someone else ends the recording and keeps it.
+    private func keepWhenLeaving(_ show: ShowController) {
+        let finish: @Sendable (Notification) -> Void = { [weak show] _ in MainActor.assumeIsolated { show?.leave() } }
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main, using: finish)
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: finish)
+    }
+    #endif
 }

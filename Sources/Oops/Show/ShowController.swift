@@ -150,7 +150,7 @@ import OSLog
         let capture = makeCapture()
         self.capture = capture
         do {
-            try await capture.start(on: target) { [weak self] in self?.fail($0, take: number) }
+            try await capture.start(on: target) { [weak self] in self?.ended($0, take: number) }
         } catch {
             return fail(error, take: number)
         }
@@ -159,6 +159,18 @@ import OSLog
         loudness.start(source: capture.level)
         update(.recording)
     }
+
+    private func ended(_ failure: ShowFailure?, take number: Int) {
+        guard take.number == number else { return }
+        // Gone before it was known to have started: there is nothing to keep.
+        if failure != nil || take.phase == .starting { fail(failure ?? .screen, take: number) } else { finish() }
+    }
+
+    private func finish() { if take.phase == .recording { stop() } }
+
+    /// The Mac is being locked, put to sleep or handed to someone else: a recording ends and is kept, and one that is
+    /// only starting must not begin behind it.
+    func leave() { if take.phase == .starting { discard() } else { finish() } }
 
     private func stop() {
         guard let capture, take.finish() else { return }
