@@ -284,6 +284,7 @@ import Testing
     let access = FakeShowAccess(), drop = FakeShowDrop(), clipboard = NSPasteboard.withUniqueName()
     /// What the store says of a walkthrough now, and which were asked for.
     var stored: String? = "stored handoff"
+    var isStoreBusy = false
     private(set) var recalled: [String] = []
     private(set) var captures: [FakeShowCapture] = []
     private(set) var armed: Set<ShowCommand> = []
@@ -296,7 +297,11 @@ import Testing
                               makeCapture: { [weak self] in let capture = FakeShowCapture(); self?.captures.append(capture); return capture },
                               drop: drop, loudness: DictationLoudnessFeed(), arm: { [weak self] in self?.armed = Set($0) },
                               status: { [weak self] in self?.statuses.append($0) }, clipboard: clipboard,
-                              recall: { [weak self] in self?.recalled.append($0); return self?.stored })
+                              recall: { [weak self] in
+                                  self?.recalled.append($0)
+                                  if self?.isStoreBusy == true { throw ShowStoreError.inUse }
+                                  return self?.stored
+                              })
     }
 
     /// Presses the shortcut and lets the capture start.

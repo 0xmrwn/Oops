@@ -43,7 +43,7 @@ struct ShowHandoffTests {
     @Test func `an expired video isn't offered`() throws {
         var session = ShowFixtures.runs().session()
         session.artifacts = session.artifacts.map { $0.kind == .recording ? ShowArtifact(kind: .recording, status: .expired, file: nil) : $0 }
-        #expect(try text(session).hasSuffix("README.md`. The video has expired."))
+        #expect(try text(session).hasSuffix("README.md`. The video was deleted since."))
         session.speech = .unavailable; session.transcript = nil; session.frames = []
         #expect(ShowHandoff.text(session, in: folder) == nil, "nothing is left to read")
     }
@@ -53,17 +53,44 @@ struct ShowHandoffTests {
         #expect(try #require(ShowHandoff.text(ShowFixtures.runs().session(), in: odd)).contains("in `` /tmp/a`b/README.md ``."))
     }
 
+    @Test func `a missing overview is told, as in the capsule`() throws {
+        var session = ShowFixtures.runs().session()
+        session.artifacts = session.artifacts.map { $0.kind == .overview ? ShowArtifact(kind: .overview, status: .failed, file: nil) : $0 }
+        #expect(session.shortfall == .pictures)
+        #expect(try text(session).contains("It is incomplete: some pictures are missing. Read my full narration"))
+    }
+
     @Test func `copying again tells what the store still has`() throws {
         try ShowStoreFixture.run { fixture in
             let folder = try fixture.add("one")
-            #expect(fixture.store.handoff("one") == ShowHandoff.text(ShowStoreFixture.session("one"), in: folder))
+            #expect(try fixture.store.handoff("one") == ShowHandoff.text(ShowStoreFixture.session("one"), in: folder))
             fixture.now.value += 30 * ShowStoreFixture.hour
             #expect(try fixture.store.cleanUp().expired == ["one"])
-            #expect(fixture.store.handoff("one")?.hasSuffix("README.md`. The video has expired.") == true)
-            try FileManager.default.removeItem(at: folder.appending(path: "README.md"))
-            #expect(fixture.store.handoff("one") == nil)
+            #expect(try fixture.store.handoff("one")?.hasSuffix("README.md`. The video was deleted since.") == true)
             try fixture.store.delete("one")
-            #expect(fixture.store.handoff("one") == nil && fixture.store.handoff("../outside") == nil)
+            #expect(try fixture.store.handoff("one") == nil)
+            #expect(try fixture.store.handoff("../outside") == nil)
+        }
+    }
+
+    @Test func `files taken out of the folder aren't promised`() throws {
+        try ShowStoreFixture.run { fixture in
+            let folder = try fixture.add("one")
+            for file in ["recording.mp4", "transcript.md"] { try FileManager.default.removeItem(at: folder.appending(path: file)) }
+            let text = try #require(try fixture.store.handoff("one"))
+            #expect(text.contains("there is no transcript of what I said") && text.contains("Look at the linked images") && text.hasSuffix("The video was deleted since."))
+            try FileManager.default.removeItem(at: folder.appending(path: "frames"))
+            #expect(try fixture.store.handoff("one") == nil, "nothing is left to read")
+        }
+    }
+
+    @Test func `one in use can't be told for now, which isn't being gone`() throws {
+        try ShowStoreFixture.run { fixture in
+            let held = try ShowDirectory(fixture.add("one"))
+            #expect(try held.lock(.exclusive, patience: .zero))
+            #expect(throws: ShowStoreError.inUse) { try fixture.store.handoff("one") }
+            held.unlock()
+            #expect(try fixture.store.handoff("one") != nil)
         }
     }
 }

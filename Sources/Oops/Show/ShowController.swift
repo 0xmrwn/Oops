@@ -21,8 +21,8 @@ import OSLog
     private let arm: ([ShowCommand]) -> Void
     private let status: (String) -> Void
     private let clipboard: NSPasteboard
-    /// The handoff of a walkthrough as it is now, nil once it is gone.
-    private let recall: (String) async -> String?
+    /// The handoff of a walkthrough as it is now, nil once it is gone. It throws when that can't be told for now.
+    private let recall: (String) async throws -> String?
     /// The capture at work, nil once it has nothing left to stop.
     private var capture: any ShowCapture?
     private var recorded: ShowTarget?
@@ -35,7 +35,7 @@ import OSLog
     init(access: any ShowAccessSource, target: @escaping () -> ShowTarget?, refusal: @escaping () -> ShowFailure?,
          makeCapture: @escaping () -> any ShowCapture, drop: any ShowDrop, loudness: DictationLoudnessFeed,
          arm: @escaping ([ShowCommand]) -> Void, status: @escaping (String) -> Void,
-         clipboard: NSPasteboard, recall: @escaping (String) async -> String?) {
+         clipboard: NSPasteboard, recall: @escaping (String) async throws -> String?) {
         self.access = access; self.target = target; self.refusal = refusal; self.makeCapture = makeCapture
         self.drop = drop; self.loudness = loudness; self.arm = arm; self.status = status
         self.clipboard = clipboard; self.recall = recall
@@ -80,14 +80,15 @@ import OSLog
         guard let last, canCopyAgain else { return }
         let number = take.number
         Task {
-            let handoff = await recall(last.id)
+            let handoff: String?, isGone: Bool
+            do { handoff = try await recall(last.id); isGone = handoff == nil } catch { (handoff, isGone) = (nil, false) }
             // A newer walkthrough started meanwhile: its own handoff comes.
             guard !ended, take.number == number, self.last == last else { return }
-            if handoff == nil { self.last = nil }
+            if isGone { self.last = nil }
             let copied = handoff.map(copy) ?? false
             // Another feature may have the capsule: the copy was still made.
             guard claim() else { return }
-            if handoff == nil { update(.gone) } else { tell(last, copied: copied) }
+            if isGone { update(.gone) } else { tell(last, copied: copied) }
         }
     }
 

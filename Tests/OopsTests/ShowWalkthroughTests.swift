@@ -33,7 +33,8 @@ import Testing
         for number in 0..<marks { try await Task.sleep(for: .milliseconds(250)); walkthrough.mark(number + 1) }
         try await Task.sleep(for: .milliseconds(300))
         let finished = try await walkthrough.finish()
-        #expect(finished.id == walkthrough.session?.id && finished.handoff == walkthrough.session.flatMap { store().handoff($0.id) })
+        #expect(finished.id == walkthrough.session?.id)
+        #expect(try store().handoff(finished.id) == finished.handoff)
         return finished.shortfall
     }
 
@@ -79,7 +80,7 @@ import Testing
         #expect(try store.interrupted().isEmpty)
         let id = try #require(try store.sessions().first?.id)
         #expect(id == walkthrough.session?.id)
-        let handoff = try #require(store.handoff(id)), path = try #require(handoff.firstMatch(of: #/`([^`]+)`/#)?.output.1)
+        let handoff = try #require(try store.handoff(id)), path = try #require(handoff.firstMatch(of: #/`([^`]+)`/#)?.output.1)
         #expect(path.hasPrefix("/") && FileManager.default.contents(atPath: String(path))?.starts(with: Data("# Walkthrough".utf8)) == true)
         #expect(handoff.contains("with 2 marked moments.") && !handoff.contains("Move this"), "it repeats nothing that was said")
         let moved = base.appending(path: "À partager – été ✨/copie n° 2")

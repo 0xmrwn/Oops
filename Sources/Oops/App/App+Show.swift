@@ -20,7 +20,7 @@ extension AppDelegate {
             makeCapture: { [weak self] in Self.makeCapture(store) { try await self?.narration($0) } }, drop: ShowDropOwner(owner: drop, loudness: loudness), loudness: loudness,
             arm: { hotkeys.arm(ShowCommand.free($0, taken: ShowCommand.taken)) }, status: { [weak self] in self?.preferences.status = $0 },
             clipboard: Self.isRehearsingShow ? ShowRehearsal.clipboard : .general,
-            recall: { id in Self.isRehearsingShow ? ShowRehearsal.handoff : await Task.detached { store.handoff(id) }.value }
+            recall: { id in Self.isRehearsingShow ? ShowRehearsal.handoff : try await Task.detached { try store.handoff(id) }.value }
         )
         hotkeys.pressed = { [weak show] in show?.perform($0) }
         menuBar?.show = { [weak show] in show }

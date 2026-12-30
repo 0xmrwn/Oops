@@ -29,7 +29,7 @@ public enum ShowHandoff {
             session.speech == .unavailable ? "there is no transcript of what I said" : nil,
             session.gaps.contains { $0.source == .microphone } ? "part of my voice was not recorded" : nil,
             session.gaps.contains { $0.source == .screen } ? "part of the screen was not recorded" : nil,
-            session.marks.allSatisfy { pictured.contains($0.number) } ? nil : "some pictures are missing"
+            session.file(.overview) != nil && session.marks.allSatisfy { pictured.contains($0.number) } ? nil : "some pictures are missing"
         ].compactMap(\.self)
         guard let last = parts.last else { return nil }
         return "It is incomplete: " + (parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last) + "."
@@ -49,7 +49,7 @@ public enum ShowHandoff {
         guard let recording = session.artifacts.first(where: { $0.kind == .recording }) else { return nil }
         return switch recording.status {
         case .available: "The \(session.speech == .silent ? "" : "narrated ")video is in the same folder if you need it."
-        case .expired: "The video has expired."
+        case .expired: "The video was deleted since."
         default: "The video could not be saved."
         }
     }
@@ -64,13 +64,27 @@ public enum ShowHandoff {
 
 public extension ShowStore {
     /// The handoff of a finished walkthrough as it is now, its video expired or not; nil when it is no longer there. It
-    /// reads the disk and may wait for a cleanup: not for the main thread.
-    func handoff(_ id: String) -> String? {
-        guard let claim = try? claim(id) else { return nil }
-        return withExtendedLifetime(claim) {
-            guard let session = try? claim.session, let readme = session.file(.readme),
-                  FileManager.default.fileExists(atPath: readme.url(in: claim.folder).path) else { return nil }
-            return ShowHandoff.text(session, in: claim.folder)
+    /// reads the disk and may wait for a cleanup, then throws if that takes too long: not for the main thread.
+    func handoff(_ id: String) throws -> String? {
+        do {
+            let claim = try claim(id)
+            return try withExtendedLifetime(claim) { ShowHandoff.text(try claim.session.present(in: claim.folder), in: claim.folder) }
+        } catch ShowStoreError.notFound { return nil }
+    }
+}
+
+private extension ShowSession {
+    /// The session without the files someone took out of `folder`.
+    func present(in folder: URL) -> ShowSession {
+        let missing = Set(missingFiles(in: folder))
+        guard !missing.isEmpty else { return self }
+        var session = self
+        session.frames.removeAll { missing.contains($0.file) }
+        session.artifacts = artifacts.map { artifact in
+            guard let file = artifact.file, missing.contains(file) else { return artifact }
+            return ShowArtifact(kind: artifact.kind, status: artifact.kind == .recording ? .expired : .failed, file: nil)
         }
+        if session.speech == .transcribed, session.file(.transcript) == nil { session.speech = .unavailable; session.transcript = nil }
+        return session
     }
 }

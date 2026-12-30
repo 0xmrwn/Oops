@@ -104,6 +104,21 @@ import Testing
         #expect(text(bench) == "mine" && !bench.show.canCopyAgain && bench.drop.action == nil)
     }
 
+    @Test func `one that can't be read for now can still be copied later`() async throws {
+        let bench = ShowBench()
+        defer { bench.clipboard.releaseGlobally() }
+        try await stopped(bench)
+        try await finished(bench)
+        copy("mine", on: bench.clipboard)
+        bench.isStoreBusy = true
+        bench.show.copyAgain()
+        try await until { bench.drop.states.last == .ready(nil) }
+        #expect(text(bench) == "mine" && bench.show.canCopyAgain)
+        bench.isStoreBusy = false
+        try #require(bench.drop.action).perform()
+        try await until { self.text(bench) == "stored handoff" }
+    }
+
     @Test func `the copy is made though another feature has the capsule`() async throws {
         let bench = ShowBench()
         defer { bench.clipboard.releaseGlobally() }
