@@ -18,7 +18,9 @@ extension AppDelegate {
                 return Self.showRefusal(bundleID: app?.bundleIdentifier, turnedOff: AppScope.current)
             },
             makeCapture: { [weak self] in Self.makeCapture(store) { try await self?.narration($0) } }, drop: ShowDropOwner(owner: drop, loudness: loudness), loudness: loudness,
-            arm: { hotkeys.arm(ShowCommand.free($0, taken: ShowCommand.taken)) }, status: { [weak self] in self?.preferences.status = $0 }
+            arm: { hotkeys.arm(ShowCommand.free($0, taken: ShowCommand.taken)) }, status: { [weak self] in self?.preferences.status = $0 },
+            clipboard: Self.isRehearsingShow ? ShowRehearsal.clipboard : .general,
+            recall: { id in Self.isRehearsingShow ? ShowRehearsal.handoff : try await Task.detached { try store.handoff(id) }.value }
         )
         hotkeys.pressed = { [weak show] in show?.perform($0) }
         menuBar?.show = { [weak show] in show }
@@ -46,8 +48,10 @@ extension AppDelegate {
 
     #if DEBUG
     /// A forced access or failure is a rehearsal, which records nothing.
+    private static var isRehearsingShow: Bool { DebugFlags.showAccess != nil || DebugFlags.showFails != nil }
+
     private static func makeCapture(_ store: ShowStore, transcribe: @escaping ShowWalkthrough.Transcribe) -> any ShowCapture {
-        if DebugFlags.showAccess != nil || DebugFlags.showFails != nil { return ShowRehearsal(failing: DebugFlags.showFails) }
+        if isRehearsingShow { return ShowRehearsal(failing: DebugFlags.showFails) }
         return ShowWalkthrough(store: store, transcribe: transcribe)
     }
 

@@ -1,3 +1,4 @@
+import AppKit
 import OopsCore
 import OSLog
 
@@ -19,18 +20,25 @@ import OSLog
     /// Gives the keyboard exactly these commands.
     private let arm: ([ShowCommand]) -> Void
     private let status: (String) -> Void
+    private let clipboard: NSPasteboard
+    /// The handoff of a walkthrough as it is now, nil once it is gone. It throws when that can't be told for now.
+    private let recall: (String) async throws -> String?
     /// The capture at work, nil once it has nothing left to stop.
     private var capture: any ShowCapture?
     private var recorded: ShowTarget?
     /// The screen refused a recording macOS had allowed: the next press asks again whether it still does.
     private var doubted = false
     private var ended = false
+    /// The last one written, to copy again.
+    private var last: ShowFinished?
 
     init(access: any ShowAccessSource, target: @escaping () -> ShowTarget?, refusal: @escaping () -> ShowFailure?,
          makeCapture: @escaping () -> any ShowCapture, drop: any ShowDrop, loudness: DictationLoudnessFeed,
-         arm: @escaping ([ShowCommand]) -> Void, status: @escaping (String) -> Void) {
+         arm: @escaping ([ShowCommand]) -> Void, status: @escaping (String) -> Void,
+         clipboard: NSPasteboard, recall: @escaping (String) async throws -> String?) {
         self.access = access; self.target = target; self.refusal = refusal; self.makeCapture = makeCapture
         self.drop = drop; self.loudness = loudness; self.arm = arm; self.status = status
+        self.clipboard = clipboard; self.recall = recall
     }
 
     /// The shortcut: starts a walkthrough, or stops the one recording. Pressed again before anything has been
@@ -82,6 +90,26 @@ import OSLog
         guard take.discard() else { return }
         letGo()
         update(.cancelled)
+    }
+
+    var canCopyAgain: Bool { last != nil && !take.isBusy }
+
+    /// Copies the last walkthrough's handoff over whatever the clipboard has, as it was asked to. The text is made again,
+    /// since the video may have expired.
+    func copyAgain() {
+        guard let last, canCopyAgain else { return }
+        let number = take.number
+        Task {
+            let handoff: String?, isGone: Bool
+            do { handoff = try await recall(last.id); isGone = handoff == nil } catch { (handoff, isGone) = (nil, false) }
+            // A newer walkthrough started meanwhile: its own handoff comes.
+            guard !ended, take.number == number, self.last == last else { return }
+            if isGone { self.last = nil }
+            let copied = handoff.map(copy) ?? false
+            // Another feature may have the capsule: the copy was still made.
+            guard claim() else { return }
+            if isGone { update(.gone) } else { tell(last, copied: copied) }
+        }
     }
 
     /// Does what the permission question asks for: the capsule's button, and the menu's item.
@@ -175,16 +203,26 @@ import OSLog
 
     private func stop() {
         guard let capture, take.finish() else { return }
-        let number = take.number
+        let number = take.number, copies = clipboard.changeCount
         loudness.stop()
         update(.finalizing)
         Task {
-            let shortfall: ShowShortfall?
-            do throws(ShowFailure) { shortfall = try await capture.finish() } catch { return fail(error, take: number) }
+            let finished: ShowFinished
+            do throws(ShowFailure) { finished = try await capture.finish() } catch { return fail(error, take: number) }
             guard take.finished(number) else { return }
             self.capture = nil
-            update(shortfall.map(ShowDropState.partial) ?? .ready)
+            last = finished
+            // What the person copied since they stopped is theirs, and stays.
+            tell(finished, copied: clipboard.changeCount == copies && copy(finished.handoff))
         }
+    }
+
+    /// Once: a copy that fails isn't tried again unasked.
+    private func copy(_ handoff: String) -> Bool { DictationSession.copyToClipboard(handoff, on: clipboard) }
+
+    private func tell(_ finished: ShowFinished, copied: Bool) {
+        if copied { return update(.copied(finished.shortfall)) }
+        update(.ready(finished.shortfall), action: DropAction(symbol: "doc.on.doc", label: "Copy walkthrough") { [weak self] in self?.copyAgain() })
     }
 
     private func ask(_ need: ShowNeed) {

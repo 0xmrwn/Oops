@@ -184,7 +184,7 @@ public final class ShowStore: Sendable {
 
     // MARK: Folders
 
-    func url(of id: String) -> URL { root.appending(path: id, directoryHint: .isDirectory) }
+    public func url(of id: String) -> URL { root.appending(path: id, directoryHint: .isDirectory) }
 
     /// The store's folder; nil when nothing was ever recorded. A link in its place is an error, not a store.
     func open() throws -> ShowDirectory? {

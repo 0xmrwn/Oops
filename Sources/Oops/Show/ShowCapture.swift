@@ -29,6 +29,15 @@ private extension NSScreen {
     var displayID: CGDirectDisplayID? { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID }
 }
 
+/// A walkthrough that was written.
+struct ShowFinished: Equatable {
+    let id: String
+    /// The most it lacks.
+    let shortfall: ShowShortfall?
+    /// What the person pastes to an agent.
+    let handoff: String
+}
+
 /// What records one walkthrough: a display and the microphone together. One is made for each.
 @MainActor protocol ShowCapture: AnyObject {
     /// The microphone's newest linear RMS level, read off the main thread.
@@ -38,8 +47,8 @@ private extension NSScreen {
     func start(on target: ShowTarget, ended: @escaping @MainActor (ShowFailure?) -> Void) async throws(ShowFailure)
     /// Keeps the moment and the place of a mark made now, with pictures of what was there.
     func mark(_ number: Int)
-    /// Stops recording, and returns once the walkthrough is written, with the most it lacks.
-    func finish() async throws(ShowFailure) -> ShowShortfall?
+    /// Stops recording, and returns once the walkthrough is written.
+    func finish() async throws(ShowFailure) -> ShowFinished
     /// Lets go of the display and the microphone at once and deletes whatever was recorded. Oops may be quitting, or
     /// `start` or `finish` still under way, and it may be called again.
     func cancel()

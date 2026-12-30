@@ -44,24 +44,26 @@ import OSLog
 
     func mark(_ number: Int) { recorder?.mark(number) }
 
-    func finish() async throws(ShowFailure) -> ShowShortfall? {
+    func finish() async throws(ShowFailure) -> ShowFinished {
         guard let recorder, let draft, let display else { throw .saving }
         try await recorder.finish()
-        guard !isCancelled, let recording = recorder.recording else { return nil }
+        guard !isCancelled, let recording = recorder.recording else { throw .saving }
         let narration = await narration(recording.narration.samples)
-        guard !isCancelled else { return nil }
+        guard !isCancelled else { throw .saving }
+        let session: ShowSession
         do {
-            let session = try await ShowPackage(recording: recording, narration: narration, display: display, startedAtMs: startedAtMs).publish(draft)
-            // Discarded in the instant it was published: `cancel` has deleted it.
-            guard !isCancelled else { return nil }
-            self.session = session
-            self.draft = nil; self.recorder = nil
-            return session.shortfall
+            session = try await ShowPackage(recording: recording, narration: narration, display: display, startedAtMs: startedAtMs).publish(draft)
         } catch {
             // Its kind and nothing else: a message could name a file.
             Self.log.error("could not publish: \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public)")
             throw .saving
         }
+        // Discarded in the instant it was published: `cancel` has deleted it.
+        guard !isCancelled else { throw .saving }
+        guard let handoff = ShowHandoff.text(session, in: store.url(of: session.id)) else { cancel(); throw .saving }
+        self.session = session
+        self.draft = nil; self.recorder = nil
+        return ShowFinished(id: session.id, shortfall: session.shortfall, handoff: handoff)
     }
 
     func cancel() {

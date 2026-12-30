@@ -32,7 +32,10 @@ import Testing
         try await walkthrough.start(on: target) { _ in Issue.record("ended by itself") }
         for number in 0..<marks { try await Task.sleep(for: .milliseconds(250)); walkthrough.mark(number + 1) }
         try await Task.sleep(for: .milliseconds(300))
-        return try await walkthrough.finish()
+        let finished = try await walkthrough.finish()
+        #expect(finished.id == walkthrough.session?.id)
+        #expect(try store().handoff(finished.id) == finished.handoff)
+        return finished.shortfall
     }
 
     /// Everything the folder has is private, listed and linked from its documents, and nothing is linked that isn't there.
@@ -77,6 +80,9 @@ import Testing
         #expect(try store.interrupted().isEmpty)
         let id = try #require(try store.sessions().first?.id)
         #expect(id == walkthrough.session?.id)
+        let handoff = try #require(try store.handoff(id)), path = try #require(handoff.firstMatch(of: #/`([^`]+)`/#)?.output.1)
+        #expect(path.hasPrefix("/") && FileManager.default.contents(atPath: String(path))?.starts(with: Data("# Walkthrough".utf8)) == true)
+        #expect(handoff.contains("with 2 marked moments.") && !handoff.contains("Move this"), "it repeats nothing that was said")
         let moved = base.appending(path: "À partager – été ✨/copie n° 2")
         try FileManager.default.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: root.appending(path: id), to: moved)
@@ -146,7 +152,7 @@ import Testing
         var discard: (() -> Void)?
         let walkthrough = walkthrough(in: store) { discard?(); return words(in: $0) }
         discard = { walkthrough.cancel() }
-        #expect(try await record(walkthrough) == nil)
+        await #expect(throws: ShowFailure.saving) { try await record(walkthrough) }
         #expect(walkthrough.session == nil)
         try expectNothingLeft(store)
     }
@@ -166,7 +172,7 @@ import Testing
             walkthrough.cancel()
             #expect((try? store.sessions().isEmpty) == true)
         }
-        #expect(try await record(walkthrough) == nil)
+        await #expect(throws: ShowFailure.saving) { try await record(walkthrough) }
         #expect(wasPublished && walkthrough.session == nil)
         try expectNothingLeft(store)
     }
