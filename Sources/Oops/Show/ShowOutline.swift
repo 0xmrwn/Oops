@@ -36,10 +36,9 @@ private struct ShowOutlineView: View {
             .padding(4)
             .opacity(shown ? 0.95 : 0)
             .ignoresSafeArea()
+            .onAppear { withAnimation(.easeOut(duration: 0.18)) { shown = true } }
             .task {
-                withAnimation(.easeOut(duration: 0.18)) { shown = true }
-                // Set apart from the first change, or the two make one and the line never shows.
-                try? await Task.sleep(for: .milliseconds(800))
+                try? await Task.sleep(for: .seconds(0.8))
                 withAnimation(.easeIn(duration: 0.5)) { shown = false }
             }
     }

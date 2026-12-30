@@ -11,6 +11,7 @@ import Testing
         #expect(bench.armed == [.mark, .discard])
         bench.show.perform(.mark); bench.show.perform(.mark)
         #expect(bench.drop.marks == [1, 2])
+        #expect(bench.capture.marked == [1, 2])
 
         bench.show.toggle()
         #expect(bench.show.take.phase == .finalizing)
@@ -321,6 +322,7 @@ import Testing
 @MainActor final class FakeShowCapture: ShowCapture {
     let level: @Sendable () -> Float = { 0 }
     private(set) var cancelled = 0
+    private(set) var marked: [Int] = []
     private(set) var ended: (@MainActor (ShowFailure?) -> Void)?
     private var begun: CheckedContinuation<ShowFailure?, Never>?, written: CheckedContinuation<ShowFailure?, Never>?
     var starting: Bool { begun != nil }
@@ -338,6 +340,7 @@ import Testing
         if let failure = await withCheckedContinuation({ written = $0 }) { throw failure }
     }
 
+    func mark(_ number: Int) { marked.append(number) }
     func cancel() { cancelled += 1 }
 }
 

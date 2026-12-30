@@ -13,6 +13,9 @@ import Synchronization
         let clock: ShowClock
         let durationMs: Int
         let movie: ShowMovieWriter.Summary
+        let marks: [ShowMark]
+        let frames: [ShowFrame]
+        let pointer: [ShowPointerSample]
     }
 
     private static let log = Logger(subsystem: "dev.0xmrwn.oops", category: "Show")
@@ -20,7 +23,11 @@ import Synchronization
     private let screen: any ShowScreenSource
     private let microphone: ShowMicrophone
     private let patience: Duration
+    private let pointer: ShowPointerRecorder
     private let intake = ShowIntake()
+    private var stills: ShowStills?
+    private var display: ShowDisplay?
+    private var marks: [ShowMark] = []
     private var writer: ShowMovieWriter?
     private var clock: ShowClock?
     private var ended: (@MainActor (ShowFailure?) -> Void)?
@@ -31,8 +38,8 @@ import Synchronization
 
     /// `folder` must not exist yet. `patience` is how long the display has to send its first picture.
     init(folder: URL, screen: any ShowScreenSource = ShowScreenStream(), source: any DictationAudioSource = DictationMicrophone(),
-         patience: Duration = .seconds(5)) {
-        self.folder = folder; self.screen = screen; self.patience = patience
+         pointer: ShowPointerRecorder = ShowPointerRecorder(), patience: Duration = .seconds(5)) {
+        self.folder = folder; self.screen = screen; self.pointer = pointer; self.patience = patience
         microphone = ShowMicrophone(source: source)
     }
 
@@ -58,8 +65,10 @@ import Synchronization
             throw .microphone
         }
         try proceed()
+        let stills = ShowStills(folder: folder, display: target.display)
+        self.stills = stills
         do {
-            try await screen.start(target, frame: { [intake] in intake.shown($0, at: $1) }, stopped: { [weak self] in
+            try await screen.start(target, frame: { [intake] in intake.shown($0, at: $1) }, clean: { stills.shown($0, at: $1) }, stopped: { [weak self] in
                 Task { @MainActor in self?.isScreenGone = true; self?.end(nil) }
             })
         } catch {
@@ -77,21 +86,36 @@ import Synchronization
         guard case .success(let writer) = made else { throw .saving }
         self.writer = writer
         try proceed()
-        self.clock = clock; self.ended = ended
+        self.clock = clock; self.ended = ended; display = target.display
         intake.begin(writer)
+        stills.begin(clock)
+        pointer.start(clock, on: target.display)
+    }
+
+    func mark(_ number: Int) {
+        let instant = CaptureInstant.now()
+        guard let clock, let display, let atMs = clock.milliseconds(at: instant) else { return }
+        let mark = ShowMark(number: number, atMs: atMs, position: pointer.location().flatMap(display.point(atGlobal:)))
+        marks.append(mark)
+        stills?.mark(mark, at: instant)
     }
 
     func finish() async throws(ShowFailure) {
         guard let writer, let clock else { throw .saving }
         ended = nil
-        let end = CaptureInstant.now()
-        await screen.stop()
+        let end = CaptureInstant.now(), positions = pointer.stop()
+        let durationMs = clock.milliseconds(at: end) ?? 0
+        // Both are let go of first: writing the pictures can take longer, and nobody is recording anymore.
+        async let isStopped: Void = screen.stop()
         await microphone.close(at: end)
+        await isStopped
+        let frames = await stills?.finish(durationMs: durationMs) ?? []
         let movie = try await writer.finish(at: end)
         guard !isCancelled else { return }
         intake.close()
-        recording = Recording(file: file, clock: clock, durationMs: clock.milliseconds(at: end) ?? 0, movie: movie)
-        Self.log.notice("recorded ms=\(clock.milliseconds(at: end) ?? 0, privacy: .public) frames=\(movie.frames, privacy: .public) dropped=\(movie.dropped, privacy: .public)")
+        recording = Recording(file: file, clock: clock, durationMs: durationMs, movie: movie, marks: marks, frames: frames,
+                              pointer: positions.filter { $0.atMs <= durationMs })
+        Self.log.notice("recorded ms=\(durationMs, privacy: .public) frames=\(movie.frames, privacy: .public) dropped=\(movie.dropped, privacy: .public)")
     }
 
     func cancel() {
@@ -99,6 +123,8 @@ import Synchronization
         ended = nil
         intake.close()
         microphone.cancel()
+        pointer.stop()
+        stills?.cancel()
         Task { [screen] in await screen.stop() }
         writer?.cancel()
         try? FileManager.default.removeItem(at: folder)

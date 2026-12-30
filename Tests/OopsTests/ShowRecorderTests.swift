@@ -13,7 +13,7 @@ import Testing
     ))
 
     private func recorder(patience: Duration = .seconds(5)) -> ShowRecorder {
-        ShowRecorder(folder: folder, screen: screen, source: voice, patience: patience)
+        ShowRecorder(folder: folder, screen: screen, source: voice, pointer: ShowPointerRecorder { CGPoint(x: 320, y: 90) }, patience: patience)
     }
 
     private var isGone: Bool { !FileManager.default.fileExists(atPath: folder.path) }
@@ -31,11 +31,18 @@ import Testing
         try await recorder.start(on: target) { _ in Issue.record("ended by itself") }
         try await Task.sleep(for: .milliseconds(1_200))
         #expect(recorder.level() > 0.1)
+        recorder.mark(1)
+        try await Task.sleep(for: .milliseconds(100))
+        recorder.mark(2)
         try await recorder.finish()
         try await expectReleased()
 
         let recording = try #require(recorder.recording)
         #expect(recording.durationMs >= 1_200)
+        #expect(recording.marks.map(\.number) == [1, 2])
+        #expect(recording.marks.map(\.position) == [ShowPoint(x: 0.5, y: 0.25), ShowPoint(x: 0.5, y: 0.25)])
+        #expect(recording.frames.map(\.mark) == [1, 2], "a mark made as it stops has its picture too")
+        #expect(recording.pointer.map(\.position) == [ShowPoint(x: 0.5, y: 0.25)], "it never moved")
         let mode = try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int
         #expect(mode == 0o700)
         let asset = AVURLAsset(url: recording.file)
@@ -47,6 +54,21 @@ import Testing
             #expect(range.start.seconds < 0.15, "\(type.rawValue) starts at \(range.start.seconds)")
             #expect(abs(range.end.seconds - Double(recording.durationMs) / 1_000) < 0.15, "\(type.rawValue) ends at \(range.end.seconds)")
         }
+    }
+
+    @Test func `both devices are let go of before the last pictures are written`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder()
+        try await recorder.start(on: target) { _ in }
+        try await Task.sleep(for: .milliseconds(200))
+        for number in 1...40 { recorder.mark(number) }
+        try await recorder.finish()
+        try await expectReleased()
+        let recording = try #require(recorder.recording)
+        #expect(recording.frames.count == 40)
+        let released = try #require(voice.closedAt)
+        let last = try #require(FileManager.default.attributesOfItem(atPath: folder.appending(path: "frames/mark-40-detail.png").path)[.creationDate] as? Date)
+        #expect(released < last)
     }
 
     @Test func `a microphone that goes away comes back in the same take`() async throws {
@@ -153,7 +175,7 @@ private final class FakeScreen: ShowScreenSource {
     var starts: Int { state.withLock { $0.starts } }
     var isRunning: Bool { state.withLock { $0.task != nil } }
 
-    func start(_: ShowTarget, frame: @escaping @Sendable (CVPixelBuffer, CaptureInstant) -> Void, stopped: @escaping @Sendable () -> Void) async throws {
+    func start(_: ShowTarget, frame: @escaping ShowPictures, clean: @escaping ShowPictures, stopped: @escaping @Sendable () -> Void) async throws {
         try state.withLock { state in
             state.starts += 1
             if state.refuses { throw CocoaError(.featureUnsupported) }
@@ -163,7 +185,7 @@ private final class FakeScreen: ShowScreenSource {
             state.task = Task.detached {
                 var shade: Int32 = 0
                 while !Task.isCancelled {
-                    if !isBlank, let picture = Self.picture(shade) { frame(picture, .now()) }
+                    if !isBlank, let picture = Self.picture(shade) { let now = CaptureInstant.now(); frame(picture, now); clean(picture, now) }
                     shade = (shade + 8) % 256
                     try? await Task.sleep(for: .milliseconds(40))
                 }
@@ -192,11 +214,12 @@ private final class FakeScreen: ShowScreenSource {
 
 /// A microphone that hears a steady tone at 48 kHz.
 private final class FakeVoice: DictationAudioSource {
-    private struct State { var refuses = false, opens = 0; var isLost = false; var player: Player? }
+    private struct State { var refuses = false, opens = 0; var closedAt: Date?; var player: Player? }
     private final class Player: Sendable { let stopped = Atomic(false), lost = Atomic(false); let done = DispatchSemaphore(value: 0) }
     private let state = Mutex(State())
     var refuses: Bool { get { state.withLock { $0.refuses } } set { state.withLock { $0.refuses = newValue } } }
     var opens: Int { state.withLock { $0.opens } }
+    var closedAt: Date? { state.withLock { $0.closedAt } }
     var isOpen: Bool { state.withLock { $0.player != nil } }
 
     func open(into ring: DictationAudioRing) throws(DictationAudioError) -> Double {
@@ -223,6 +246,7 @@ private final class FakeVoice: DictationAudioSource {
         guard let player = state.withLock({ state in defer { state.player = nil }; return state.player }) else { return }
         player.stopped.store(true, ordering: .releasing)
         player.done.wait()
+        state.withLock { $0.closedAt = Date() }
     }
 
     func lose() { state.withLock { $0.player }?.lost.store(true, ordering: .releasing) }

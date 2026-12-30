@@ -36,6 +36,8 @@ private extension NSScreen {
     /// Returns once both are recording. `ended` tells, once, of a recording that can't go on: with nil, the display went
     /// away and what was recorded is still good.
     func start(on target: ShowTarget, ended: @escaping @MainActor (ShowFailure?) -> Void) async throws(ShowFailure)
+    /// Keeps the moment and the place of a mark made now, with pictures of what was there.
+    func mark(_ number: Int)
     /// Stops recording, and returns once what was recorded is written.
     func finish() async throws(ShowFailure)
     /// Lets go of the display and the microphone at once and deletes whatever was recorded. Oops may be quitting, or

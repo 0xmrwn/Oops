@@ -29,6 +29,8 @@ import OopsCore
         }
     }
 
+    func mark(_: Int) {}
+
     func finish() async throws(ShowFailure) {
         ending?.cancel()
         try? await Task.sleep(for: .milliseconds(1200))
