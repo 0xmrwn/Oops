@@ -17,11 +17,11 @@ concurrency:
 
 jobs:
   check:
-    # macOS 27 with Xcode 27.0 (27A266a), the toolchain script/release.py pins; public preview image.
+    # macOS 27 with Xcode 27.2 (27B52), the toolchain script/release.py pins; public preview image.
     runs-on: xcode-27
     timeout-minutes: 45
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
