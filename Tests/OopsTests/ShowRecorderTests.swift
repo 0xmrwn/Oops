@@ -233,10 +233,17 @@ final class FakeVoice: DictationAudioSource {
         }
         Thread.detachNewThread {
             defer { player.done.signal() }
-            while !player.stopped.load(ordering: .acquiring) {
+            // As a device does, it keeps its own pace: a machine too busy to wake it gets its blocks late, not fewer.
+            var through = CaptureInstant.now() + .milliseconds(10), isStopped = false
+            while !isStopped {
                 Thread.sleep(forTimeInterval: 0.01)
+                isStopped = player.stopped.load(ordering: .acquiring)
                 if player.lost.load(ordering: .acquiring) { return ring.end() }
-                _ = ring.write(frames: 480, capturedThrough: .now()) { 0.5 * sin(Float($0) * 2 * .pi / 48) }
+                let now = CaptureInstant.now()
+                while through <= now {
+                    _ = ring.write(frames: 480, capturedThrough: through) { 0.5 * sin(Float($0) * 2 * .pi / 48) }
+                    through += .milliseconds(10)
+                }
             }
         }
         return 48_000
