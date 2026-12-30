@@ -1,10 +1,13 @@
 #if DEBUG
-import Foundation
+import AppKit
 import OopsCore
 
 /// Debug builds only: a capture that records nothing and opens nothing. It takes as long as a real one to start and to
 /// write, speaks with the synthetic voice, and fails where `-DebugShowFails` says.
 @MainActor final class ShowRehearsal: ShowCapture {
+    /// Where a rehearsal copies: never over what the person copied.
+    static let clipboard = NSPasteboard(name: NSPasteboard.Name("dev.0xmrwn.oops.show-rehearsal"))
+    static let handoff = "This was a rehearsal: nothing was recorded."
     private let failing: String?
     private var ending: Task<Void, Never>?
 
@@ -31,11 +34,11 @@ import OopsCore
 
     func mark(_: Int) {}
 
-    func finish() async throws(ShowFailure) -> ShowShortfall? {
+    func finish() async throws(ShowFailure) -> ShowFinished {
         ending?.cancel()
         try? await Task.sleep(for: .milliseconds(1200))
         if failing == "saving" { throw .saving }
-        return failing == "transcript" ? .transcript : nil
+        return ShowFinished(id: "rehearsal", shortfall: failing == "transcript" ? .transcript : nil, handoff: Self.handoff)
     }
 
     func cancel() { ending?.cancel() }

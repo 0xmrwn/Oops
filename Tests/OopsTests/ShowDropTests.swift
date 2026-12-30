@@ -24,7 +24,7 @@ import Testing
         #expect(!owner.hold(.actions, busy: { true }))
         #expect(owner.holder == .show)
         busy = false
-        show.show(.ready, action: nil, on: nil)
+        show.show(.copied(nil), action: nil, on: nil)
         #expect(owner.claim(.dictate, busy: { true }) { AnyView(EmptyView()) })
         #expect(!show.claim(busy: { true }), "and Show waits for them")
         owner.panel.present()
@@ -49,7 +49,7 @@ import Testing
         let (owner, show) = drop()
         defer { owner.panel.hide() }
         #expect(show.claim(busy: { false }))
-        show.show(.ready, action: nil, on: nil)
+        show.show(.copied(nil), action: nil, on: nil)
         owner.panel.panel.alphaValue = 0
         #expect(owner.claim(.fix, busy: { true }) { AnyView(EmptyView()) })
         try await Task.sleep(for: .milliseconds(80))

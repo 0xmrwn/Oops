@@ -125,9 +125,9 @@ extension DictationSession {
     }
 
     /// The clipboard (the general one unless a test names another), as an ordinary entry the person copied.
-    static func copyToClipboard(_ text: String, on board: NSPasteboard = .general) {
+    @discardableResult static func copyToClipboard(_ text: String, on board: NSPasteboard = .general) -> Bool {
         board.clearContents()
-        board.setString(text, forType: .string)
+        return board.setString(text, forType: .string)
     }
 
     /// The loudest sample, in dBFS: enough to tell a dead input from a quiet room in the log.

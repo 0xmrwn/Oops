@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 @testable import Oops
 import OopsCore
 import Testing
@@ -19,7 +19,7 @@ import Testing
         try await until { bench.capture.finishing }
         bench.capture.finish(nil)
         try await until { bench.show.take.phase == .ready }
-        #expect(bench.drop.states == [.starting, .recording, .finalizing, .ready])
+        #expect(bench.drop.states == [.starting, .recording, .finalizing, .copied(nil)])
         #expect(bench.armed.isEmpty, "the chords are the front app's again")
         #expect(bench.drop.holder?() == false)
         #expect(bench.capture.cancelled == 0)
@@ -66,7 +66,7 @@ import Testing
         bench.capture.finish(nil)
         await settle()
         #expect(bench.show.take.phase == .cancelled)
-        #expect(!bench.drop.states.contains(.ready))
+        #expect(!bench.drop.states.contains { $0.isReady })
     }
 
     @Test func `one that lacks something is ready and says what`() async throws {
@@ -77,8 +77,8 @@ import Testing
         try await until { bench.capture.finishing }
         bench.capture.finish(nil)
         try await until { bench.show.take.phase == .ready }
-        #expect(bench.drop.states.last == .partial(.transcript))
-        #expect(bench.drop.states.last?.text(marks: 0) == "Ready, without a transcript")
+        #expect(bench.drop.states.last == .copied(.transcript))
+        #expect(bench.drop.states.last?.text(marks: 0) == "Copied, without a transcript")
     }
 
     @Test func `the last one's late answers leave the next one alone`() async throws {
@@ -150,7 +150,7 @@ import Testing
         try await until { bench.capture.finishing }
         bench.capture.finish(.saving)
         try await until { bench.show.take.phase == .failed(.saving) }
-        #expect(!bench.drop.states.contains(.ready))
+        #expect(!bench.drop.states.contains { $0.isReady })
     }
 
     @Test func `losing its shortcut or quitting ends a recording`() async throws {
@@ -281,7 +281,10 @@ import Testing
     static let target = ShowTarget(id: 1, name: "Display", display: ShowDisplay(
         bounds: ShowRect(x: 0, y: 0, width: 1440, height: 900), pixelWidth: 2880, pixelHeight: 1800
     ))
-    let access = FakeShowAccess(), drop = FakeShowDrop()
+    let access = FakeShowAccess(), drop = FakeShowDrop(), clipboard = NSPasteboard.withUniqueName()
+    /// What the store says of a walkthrough now, and which were asked for.
+    var stored: String? = "stored handoff"
+    private(set) var recalled: [String] = []
     private(set) var captures: [FakeShowCapture] = []
     private(set) var armed: Set<ShowCommand> = []
     private(set) var statuses: [String] = []
@@ -292,7 +295,8 @@ import Testing
         show = ShowController(access: access, target: { target }, refusal: { refusal },
                               makeCapture: { [weak self] in let capture = FakeShowCapture(); self?.captures.append(capture); return capture },
                               drop: drop, loudness: DictationLoudnessFeed(), arm: { [weak self] in self?.armed = Set($0) },
-                              status: { [weak self] in self?.statuses.append($0) })
+                              status: { [weak self] in self?.statuses.append($0) }, clipboard: clipboard,
+                              recall: { [weak self] in self?.recalled.append($0); return self?.stored })
     }
 
     /// Presses the shortcut and lets the capture start.
@@ -327,9 +331,9 @@ import Testing
         if let failure = await withCheckedContinuation({ begun = $0 }) { throw failure }
     }
 
-    func finish() async throws(ShowFailure) -> ShowShortfall? {
+    func finish() async throws(ShowFailure) -> ShowFinished {
         if let failure = await withCheckedContinuation({ written = $0 }) { throw failure }
-        return shortfall
+        return ShowFinished(id: "walkthrough", shortfall: shortfall, handoff: "handoff")
     }
 
     func mark(_ number: Int) { marked.append(number) }
@@ -369,7 +373,7 @@ import Testing
     func leave() {}
 }
 
-@MainActor private func until(_ condition: () -> Bool) async throws {
+@MainActor func until(_ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(3)
     while !condition() {
         try #require(ContinuousClock.now < deadline, "timed out")
@@ -378,4 +382,4 @@ import Testing
 }
 
 /// Lets whatever was started run out.
-@MainActor private func settle() async { try? await Task.sleep(for: .milliseconds(60)) }
+@MainActor func settle() async { try? await Task.sleep(for: .milliseconds(60)) }

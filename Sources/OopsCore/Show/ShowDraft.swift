@@ -54,6 +54,8 @@ public final class ShowClaim: Sendable {
     init(folder: URL, directory: ShowDirectory) { self.folder = folder; self.directory = directory }
 
     public func release() { directory.unlock() }
+
+    var session: ShowSession { get throws { try directory.session(named: folder.lastPathComponent) } }
 }
 
 extension ShowStore {

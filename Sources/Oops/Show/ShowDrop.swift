@@ -8,9 +8,12 @@ enum ShowDropState: Equatable, Sendable {
     case starting
     case recording
     case finalizing
-    case ready
-    /// Ready, without something it should have.
-    case partial(ShowShortfall)
+    /// Written, and its handoff is on the clipboard. It may lack something it should have.
+    case copied(ShowShortfall?)
+    /// Written, and the clipboard was left alone.
+    case ready(ShowShortfall?)
+    /// The walkthrough to copy again was deleted since.
+    case gone
     case cancelled
     case need(ShowNeed)
     /// What was missing was just allowed, at a press that recorded nothing.
@@ -19,7 +22,7 @@ enum ShowDropState: Equatable, Sendable {
 
     var isReady: Bool {
         switch self {
-        case .ready, .partial: true
+        case .copied, .ready: true
         default: false
         }
     }
@@ -34,14 +37,25 @@ enum ShowDropState: Equatable, Sendable {
             case 1: "Preparing 1 mark"
             default: "Preparing \(marks) marks"
             }
-        case .ready: "Walkthrough ready"
-        case .partial(.transcript): "Ready, without a transcript"
-        case .partial(.voice): "Ready, some voice is missing"
-        case .partial(.pictures): "Ready, some pictures are missing"
+        case .copied(nil): "Walkthrough copied"
+        case .copied(let shortfall?): "Copied, " + shortfall.text
+        case .ready(nil): "Walkthrough ready"
+        case .ready(let shortfall?): "Ready, " + shortfall.text
+        case .gone: "Walkthrough deleted"
         case .cancelled: "Discarded"
         case .need(let need): need.text
         case .allowed: "Ready, press again"
         case .failed(let failure): failure.message
+        }
+    }
+}
+
+private extension ShowShortfall {
+    var text: String {
+        switch self {
+        case .transcript: "without a transcript"
+        case .voice: "some voice is missing"
+        case .pictures: "some pictures are missing"
         }
     }
 }
@@ -198,9 +212,9 @@ extension ShowFailure {
         switch model.state {
         case .starting, .recording, .finalizing: panel.cancelTimedHide()
         case .cancelled: panel.hide(after: 0.9)
-        case .ready, .partial, .allowed: panel.hide(after: ResultTiming.seconds)
+        case .copied, .gone, .allowed: panel.hide(after: ResultTiming.seconds)
         case .need: panel.hide(after: 12)
-        case .failed: panel.hide(after: model.action == nil ? ResultTiming.seconds : 8)
+        case .ready, .failed: panel.hide(after: model.action == nil ? ResultTiming.seconds : 8)
         }
     }
 
