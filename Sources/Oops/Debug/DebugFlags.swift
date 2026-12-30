@@ -28,10 +28,6 @@ enum DebugFlags {
 
     // MARK: Show
 
-    /// `-DebugShow YES`: Show, its shortcut and its part of the menu.
-    static var show: Bool { bool("DebugShow") }
-    /// Hands `show` on to another Oops this one starts.
-    static var showArguments: [String] { show ? ["-DebugShow", "YES"] : [] }
     /// `-DebugShowAccess granted|screen|relaunch|microphone|microphone-denied`: Show finds that access whatever the
     /// system says, and rehearses: nothing is asked for or recorded, and nothing changes in the real settings.
     static var showAccess: String? { string("DebugShowAccess") }

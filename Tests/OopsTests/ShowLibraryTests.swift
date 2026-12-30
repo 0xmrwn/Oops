@@ -18,7 +18,7 @@ import Testing
         @MainActor init(isTest: Bool = false) throws {
             defaults = try #require(UserDefaults(suiteName: suite))
             store = ShowStore(root: base.appending(path: "Show", directoryHint: .isDirectory), patience: .milliseconds(50), documents: ShowDocuments.write)
-            library = ShowLibrary(defaults: defaults)
+            library = ShowLibrary(defaults: defaults, domain: suite)
             library.open(store, access: ShowSystemAccess(preflight: { true }, probe: { true }), clipboard: clipboard, isTest: isTest)
             try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
         }
@@ -115,7 +115,7 @@ import Testing
         for _ in 0..<500 where library.walkthroughs?.count != 2 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(library.walkthroughs?.map(\.id) == ["today", "kept"])
         library.setModel("some-model")
-        let next = ShowLibrary(defaults: bench.defaults)
+        let next = ShowLibrary(defaults: bench.defaults, domain: bench.suite)
         #expect(next.retention == retention && next.model == "some-model")
     }
 
@@ -140,6 +140,22 @@ import Testing
         }
     }
 
+    @Test func `limits that come with a launch leave the person's own walkthroughs alone`() throws {
+        let bench = try Bench()
+        try bench.add("old", hours: 5 * 24)
+        for arguments in [["ShowKeepDays": "1"], ["modelSelection": "x"]] {
+            let library = ShowLibrary(defaults: try #require(LaunchDefaults(suite: bench.suite, arguments: arguments)), domain: bench.suite)
+            #expect(library.retention == ShowRetention())
+            library.open(bench.store, access: ShowSystemAccess(preflight: { true }, probe: { true }), clipboard: bench.clipboard)
+            var retention = library.retention
+            retention.packageDays = 1
+            library.setRetention(retention)
+            #expect(bench.store.retention == ShowRetention())
+            _ = try bench.store.cleanUp()
+            #expect(try bench.store.sessions().map(\.id) == ["old"])
+        }
+    }
+
     @Test func `a test launch's choices end with it`() throws {
         let bench = try Bench(isTest: true)
         var retention = bench.library.retention
@@ -147,7 +163,7 @@ import Testing
         bench.library.setRetention(retention)
         bench.library.setModel("some-model")
         #expect(bench.library.retention.mediaDays == 7 && bench.library.model == "some-model")
-        let next = ShowLibrary(defaults: bench.defaults)
+        let next = ShowLibrary(defaults: bench.defaults, domain: bench.suite)
         #expect(next.retention == ShowRetention() && next.model == nil)
     }
 

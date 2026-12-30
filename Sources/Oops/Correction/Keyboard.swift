@@ -108,7 +108,7 @@ struct Shortcut: Codable, Equatable {
         // dictation until it became a menu item only: one recorded then is dropped, so it never fires or
         // blocks a chord again.
         for retired in ["restore", "pasteLast"] { UserDefaults.standard.removeObject(forKey: "Shortcut." + retired) }
-        for action in Action.available {
+        for action in Action.allCases {
             if let data = UserDefaults.standard.data(forKey: Self.key(action)), let shortcut = try? JSONDecoder().decode(Shortcut.self, from: data) {
                 custom[action] = shortcut
             }
@@ -117,7 +117,7 @@ struct Shortcut: Codable, Equatable {
     }
 
     func shortcut(_ action: Action) -> Shortcut? {
-        guard Action.available.contains(action), !off.contains(action) else { return nil }
+        guard !off.contains(action) else { return nil }
         return custom[action] ?? defaultShortcut(action)
     }
     func defaultShortcut(_ action: Action) -> Shortcut? {
@@ -148,7 +148,7 @@ struct Shortcut: Codable, Equatable {
     /// The other action already bound to `shortcut`, among the ones that register: two actions on one
     /// chord would leave one of them dead, whatever the system says.
     static func clash(_ action: Action, _ shortcut: Shortcut, with shortcuts: [Action: Shortcut]) -> Action? {
-        Action.available.first { other in
+        Action.allCases.first { other in
             other != action && shortcuts[other] == shortcut
                 && registration(other, shortcut: shortcuts[other], dictation: true) != .off
         }
@@ -196,7 +196,7 @@ struct Shortcut: Codable, Equatable {
     /// could leave the saved set clashing with a chord the argument hides.
     static func persist(_ custom: [Action: Shortcut], off: Set<Action>, in defaults: UserDefaults) {
         guard !defaults.volatileDomain(forName: UserDefaults.argumentDomain).keys.contains(where: { $0.hasPrefix("Shortcut.") }) else { return }
-        for action in Action.available {
+        for action in Action.allCases {
             if let shortcut = custom[action], let data = try? JSONEncoder().encode(shortcut) {
                 defaults.set(data, forKey: key(action))
             } else { defaults.removeObject(forKey: key(action)) }

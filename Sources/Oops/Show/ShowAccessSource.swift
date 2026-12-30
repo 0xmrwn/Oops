@@ -42,7 +42,7 @@ import OopsCore
             }
         case .microphone: _ = await DictationMicrophoneAccess.requestAccess()
         case .microphoneSettings: open("Privacy_Microphone")
-        case .relaunch: Relaunch.now(passing: DebugFlags.showArguments)
+        case .relaunch: Relaunch.now()
         }
         return await current(doubted: false)
     }
@@ -73,7 +73,7 @@ enum ShowScreenProbe {
         guard let executable = Bundle.main.executableURL else { return false }
         let process = Process()
         process.executableURL = executable
-        process.arguments = [argument] + DebugFlags.showArguments
+        process.arguments = [argument]
         return await withCheckedContinuation { done in
             process.terminationHandler = { done.resume(returning: $0.terminationReason == .exit && $0.terminationStatus == 0) }
             do { try process.run() } catch {

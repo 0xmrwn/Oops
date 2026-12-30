@@ -45,5 +45,5 @@ enum ShowCommand: String, CaseIterable, Sendable {
     }
 
     /// The chords every other shortcut has now.
-    static var taken: [Shortcut] { ShortcutSettings.Action.available.compactMap(ShortcutSettings.shared.shortcut) }
+    static var taken: [Shortcut] { ShortcutSettings.Action.allCases.compactMap(ShortcutSettings.shared.shortcut) }
 }

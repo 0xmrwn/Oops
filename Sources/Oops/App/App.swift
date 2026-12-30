@@ -156,7 +156,7 @@ import OopsCore
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == CodexLogin.argument {
             CodexLogin.run(executable: CommandLine.arguments[2])
         }
-        if DebugFlags.show, CommandLine.arguments.contains(ShowScreenProbe.argument) { ShowScreenProbe.answer() }
+        if CommandLine.arguments.contains(ShowScreenProbe.argument) { ShowScreenProbe.answer() }
         signal(SIGPIPE, SIG_IGN)
         KeychainPrompts.disallow()
         // Tooltips carry the explanations Settings no longer prints (the ⓘ marks): half a second,

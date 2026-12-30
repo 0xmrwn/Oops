@@ -31,7 +31,7 @@ UPDATE_SETTINGS = {
 FRAMEWORK_EXTRAS = ("XPCServices", "Headers", "PrivateHeaders", "Modules")
 # What macOS shows when Oops asks for the microphone, and for the Automation that Dictate's Pause media needs to
 # tell Music, Spotify and VLC to pause.
-MICROPHONE_USAGE = "Oops listens while you dictate, and only then."
+MICROPHONE_USAGE = "Oops listens while you dictate or record a walkthrough, and only then."
 AUTOMATION_USAGE = "Oops pauses this player while you dictate and resumes it after, when you choose Pause media."
 
 

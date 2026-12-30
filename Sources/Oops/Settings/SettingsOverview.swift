@@ -13,7 +13,7 @@ struct FeatureOverview: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(SettingsTab.available.filter { $0 != .general }) { tab in
+            ForEach(SettingsTab.allCases.filter { $0 != .general }) { tab in
                 row(tab)
             }
         }

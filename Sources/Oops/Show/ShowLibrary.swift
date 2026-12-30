@@ -33,26 +33,31 @@ import OSLog
     @ObservationIgnored private let defaults: UserDefaults
     /// A test launch that passes one of these choices or its own models, or records somewhere else, saves none of them.
     @ObservationIgnored private var saves: Bool
+    @ObservationIgnored private var isTest = false
     @ObservationIgnored private var reads = 0
 
-    init(defaults: UserDefaults) {
+    /// `domain`: where the choices are saved. The limits are read there alone: one passed at launch would delete
+    /// walkthroughs for good, whatever the person had chosen.
+    init(defaults: UserDefaults, domain: String = Bundle.main.bundleIdentifier ?? "") {
         self.defaults = defaults
         saves = defaults.volatileDomain(forName: UserDefaults.argumentDomain).keys.allSatisfy { !Key.all.contains($0) } && !FeatureModels.held(defaults)
-        func number(_ key: String) -> Int? { defaults.object(forKey: key) == nil ? nil : defaults.integer(forKey: key) }
-        retention = ShowRetention(mediaDays: number(Key.media), packageDays: number(Key.package), gigabytes: number(Key.room))
+        let saved = defaults.persistentDomain(forName: domain) ?? [:]
+        retention = ShowRetention(mediaDays: saved[Key.media] as? Int, packageDays: saved[Key.package] as? Int, gigabytes: saved[Key.room] as? Int)
         model = defaults.string(forKey: Key.model)
     }
 
     /// `isTest`: the store or the clipboard isn't the person's, so neither are the choices made meanwhile.
     func open(_ store: ShowStore, access: any ShowAccessSource, clipboard: NSPasteboard = .general, isTest: Bool = false) {
         self.store = store; self.access = access; self.clipboard = clipboard
+        self.isTest = isTest
         if isTest { saves = false }
         store.retention = retention
     }
 
     // MARK: Choices
 
-    /// Applies at once, as Dictate's history does: what is now past its time goes.
+    /// Applies at once, as Dictate's history does: what is now past its time goes. The person's own walkthroughs only
+    /// follow a limit that is saved.
     func setRetention(_ new: ShowRetention) {
         guard new != retention else { return }
         retention = new
@@ -61,7 +66,7 @@ import OSLog
             defaults.set(new.packageDays, forKey: Key.package)
             defaults.set(new.gigabytes, forKey: Key.room)
         }
-        guard let store else { return }
+        guard let store, saves || isTest else { return }
         store.retention = new
         Task {
             do { _ = try await Task.detached(priority: .userInitiated) { try store.cleanUp() }.value } catch { Self.note(error, "clean up") }

@@ -135,12 +135,6 @@ import Testing
         #expect(await ShowSystemAccess(preflight: { false }, probe: { true }).current(doubted: false).screen == .relaunch)
     }
 
-    @Test func `without its flag Show has no shortcut and no place in the menu's list`() {
-        #expect(!ShortcutSettings.Action.available.contains(.show))
-        #expect(ShortcutSettings.shared.shortcut(.show) == nil)
-        #expect(ShortcutSettings.shared.registration(.show) == .off)
-    }
-
     @Test func `its symbols exist`() {
         let needs: [ShowNeed] = [.screen, .microphone, .microphoneSettings, .relaunch]
         for name in [ShortcutSettings.Action.show.symbol, "stop.circle", "mappin.and.ellipse", "trash"] + needs.map(\.symbol) {

@@ -2,9 +2,6 @@ import OopsCore
 
 /// How each shortcut's action shows in Settings, the menu and General's overview.
 extension ShortcutSettings.Action {
-    /// The actions this build has: Show only behind its debug flag, so elsewhere its shortcut is never read, saved or registered.
-    static let available = allCases.filter { $0 != .show || DebugFlags.show }
-
     /// The action's icon everywhere it appears (Settings rows, Try's buttons, stats).
     var symbol: String {
         switch self {
