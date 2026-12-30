@@ -81,13 +81,17 @@ struct ShowCleanUpTests {
                 try Data(content.utf8).write(to: fixture.add(id).appending(path: "timeline.json"))
                 try fixture.setModified(id, hours: 0)
             }
+            let linked = try fixture.add("linked").appending(path: "timeline.json")
+            try fm.removeItem(at: linked)
+            try fm.createSymbolicLink(at: linked, withDestinationURL: fixture.outside.appending(path: "recording.mp4"))
+            try fixture.setModified("linked", hours: 0)
             #expect(try fixture.ids() == ["own"])
             fixture.now.value += 2 * Fixture.day
             #expect(try fixture.store.cleanUp().expired == ["own"])
             #expect(fixture.exists("future/recording.mp4") && fixture.exists("damaged/recording.mp4"), "whole or not at all")
             fixture.now.value += 5 * Fixture.day
             let cleanup = try fixture.store.cleanUp()
-            #expect(cleanup.removed.sorted() == ["damaged", "empty", "future", "own"] && cleanup.failures == 0)
+            #expect(cleanup.removed.sorted() == ["damaged", "empty", "future", "linked", "own"] && cleanup.failures == 0)
             #expect(fixture.exists("photos/movie.mp4") && fixture.exists("notes.txt") && fixture.exists("link"))
         }
     }
@@ -200,6 +204,10 @@ struct ShowCleanUpTests {
             #expect(try !fixture.store.cleanUp().expired.contains("again"))
             fixture.now.value += 1
             #expect(try fixture.store.cleanUp().expired == ["again"])
+            fixture.now.value += 6 * Fixture.day - 1
+            #expect(try !fixture.store.cleanUp().removed.contains("again"))
+            fixture.now.value += 1
+            #expect(try fixture.store.cleanUp().removed == ["again"], "losing its video didn't make it younger")
 
             // A draft and a damaged walkthrough have only their folder's date.
             try Data(count: 10).write(to: fixture.store.begin(id: "cut").folder.appending(path: "recording.mp4"))
