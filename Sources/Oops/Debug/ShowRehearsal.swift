@@ -7,6 +7,7 @@ import OopsCore
 @MainActor final class ShowRehearsal: ShowCapture {
     /// Where a rehearsal copies: never over what the person copied.
     static let clipboard = NSPasteboard(name: NSPasteboard.Name("dev.0xmrwn.oops.show-rehearsal"))
+    static let folder = FileManager.default.temporaryDirectory.appending(path: "oops-show-rehearsal", directoryHint: .isDirectory)
     static let handoff = "This was a rehearsal: nothing was recorded."
     private let failing: String?
     private var ending: Task<Void, Never>?

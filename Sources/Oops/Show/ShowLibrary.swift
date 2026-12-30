@@ -18,6 +18,8 @@ import OSLog
     private(set) var busy: Set<String> = []
     /// What the last action couldn't do.
     private(set) var error: String?
+    /// The last read failed: `walkthroughs` is what was there before, if anything.
+    private(set) var isUnreadable = false
     /// All walkthroughs…: Settings opens on their page.
     var wantsPage = false
     private(set) var retention: ShowRetention
@@ -29,13 +31,13 @@ import OSLog
     /// How Settings reads and asks for what Show needs from macOS.
     @ObservationIgnored private(set) var access: any ShowAccessSource = ShowSystemAccess()
     @ObservationIgnored private let defaults: UserDefaults
-    /// A test launch that passes one of these choices, or records somewhere else, saves none of them.
+    /// A test launch that passes one of these choices or its own models, or records somewhere else, saves none of them.
     @ObservationIgnored private var saves: Bool
     @ObservationIgnored private var reads = 0
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        saves = defaults.volatileDomain(forName: UserDefaults.argumentDomain).keys.allSatisfy { !Key.all.contains($0) }
+        saves = defaults.volatileDomain(forName: UserDefaults.argumentDomain).keys.allSatisfy { !Key.all.contains($0) } && !FeatureModels.held(defaults)
         func number(_ key: String) -> Int? { defaults.object(forKey: key) == nil ? nil : defaults.integer(forKey: key) }
         retention = ShowRetention(mediaDays: number(Key.media), packageDays: number(Key.package), gigabytes: number(Key.room))
         model = defaults.string(forKey: Key.model)
@@ -78,14 +80,16 @@ import OSLog
         guard let store else { return }
         reads += 1
         let read = reads
-        let found: [ShowStoredSession]
-        do { found = try await Task.detached(priority: .userInitiated) { try store.sessions() }.value } catch { return Self.note(error, "list") }
+        var found: [ShowStoredSession]?
+        do { found = try await Task.detached(priority: .userInitiated) { try store.sessions() }.value } catch { Self.note(error, "list") }
         // A later read has the last word.
-        if read == reads, found != walkthroughs { walkthroughs = found }
+        guard read == reads else { return }
+        isUnreadable = found == nil
+        if let found, found != walkthroughs { walkthroughs = found }
     }
 
-    /// After a cleanup or a new walkthrough: only once something shows them.
-    func changed() { if walkthroughs != nil { Task { await refresh() } } }
+    /// After a cleanup or a new walkthrough: only once something has asked for them.
+    func changed() { if reads > 0 { Task { await refresh() } } }
 
     /// What the walkthroughs that aren't kept take: what the limit is about.
     var usedBytes: Int { (walkthroughs ?? []).reduce(0) { $0 + ($1.isKept ? 0 : $1.bytes) } }

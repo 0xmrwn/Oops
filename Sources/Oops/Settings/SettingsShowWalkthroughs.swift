@@ -17,6 +17,13 @@ struct ShowWalkthroughsPage: View {
                 Label(error, systemImage: "exclamationmark.triangle").font(.callout).secondaryText()
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if library.isUnreadable {
+                HStack {
+                    Label("The walkthroughs can’t be read", systemImage: "exclamationmark.triangle").font(.callout).secondaryText()
+                    Spacer(minLength: 12)
+                    Button("Try again") { Task { await library.refresh() } }.buttonStyle(.settingsGlass)
+                }
+            }
             if let all = library.walkthroughs {
                 if all.isEmpty {
                     Text("No walkthroughs yet").secondaryText().frame(maxWidth: .infinity).settingsSurface()

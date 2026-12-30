@@ -16,11 +16,11 @@ struct SettingsView: View {
     var clearFocus: () -> Void = {}
     private let tabs = SettingsTab.available
     /// Launch-only screenshot aid: `-SettingsPreviewTab dictate` (never persisted).
-    @State private var page = SettingsTab.launch(DebugFlags.settingsTab)
+    @State private var page = SettingsTab.opening(DebugFlags.settingsTab)
     /// The page fading out: it stays enabled until its fade ends, so its controls never dim.
     @State private var leaving: SettingsTab?
     /// The page whose controls are live: the chosen one, set a frame before the switch animates.
-    @State private var enabled = SettingsTab.launch(DebugFlags.settingsTab)
+    @State private var enabled = SettingsTab.opening(DebugFlags.settingsTab)
     /// General's drilled-in page. Launch-only aid: `-SettingsPreviewTab stats`, `changelog`, `debug`, `providers` or `apps`.
     @State private var generalDetail = GeneralDetail.launchPreview
     /// Fix's drilled-in page. Launch-only aid: `-SettingsPreviewTab try` or `customize`.

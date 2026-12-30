@@ -7,14 +7,15 @@ extension AppDelegate {
         #if DEBUG
         guard DebugFlags.show else { return nil }
         let script = ShowScript(DebugFlags.showScript)
-        let folder = script?.root ?? DebugFlags.showFolder
+        // A rehearsal has a folder of its own: Settings can delete what is in it.
+        let folder = script?.root ?? DebugFlags.showFolder ?? (Self.isRehearsingShow ? ShowRehearsal.folder : nil)
         let store = ShowStore(root: folder ?? URL.applicationSupportDirectory.appending(path: "oops/Show", directoryHint: .isDirectory),
                               documents: ShowDocuments.write)
         let loudness = DictationLoudnessFeed(), hotkeys = ShowHotkeys()
         let access: any ShowAccessSource = DebugFlags.showAccess.flatMap(ShowRehearsedAccess.init) ?? ShowSystemAccess()
-        let clipboard = script?.clipboard ?? (folder != nil || Self.isRehearsingShow ? ShowRehearsal.clipboard : .general)
+        let clipboard = script?.clipboard ?? (folder == nil ? .general : ShowRehearsal.clipboard)
         // Before the first cleanup, which goes by what was chosen.
-        ShowLibrary.shared.open(store, access: access, clipboard: clipboard, isTest: folder != nil || Self.isRehearsingShow)
+        ShowLibrary.shared.open(store, access: access, clipboard: clipboard, isTest: folder != nil)
         showSweep = ShowSweep(store: store) { _ in Task { @MainActor in ShowLibrary.shared.changed() } }
         let show = ShowController(
             access: access, target: { script.map(\.target) ?? ShowTarget.underPointer() },

@@ -36,6 +36,19 @@ struct ShowExpiryTests {
         }
     }
 
+    @Test func `one dated in the future is promised only what a cleanup leaves it`() throws {
+        try Fixture.run { fixture in
+            try fixture.add("a", hours: 24 * 400)
+            func left() throws -> ShowExpiry? { try fixture.store.sessions().first?.expiry(fixture.store.retention, now: fixture.now.value) }
+            // The folder was really made today, long after this clock's now, so its age counts from the first cleanup.
+            try fixture.store.cleanUp()
+            #expect(try left() == .video(until: date(hours: 24)))
+            fixture.now.value += 25 * Fixture.hour
+            try fixture.store.cleanUp()
+            #expect(try left() == .package(until: date(hours: 7 * 24)) && fixture.store.sessions()[0].hasVideo == false)
+        }
+    }
+
     @Test func `a video never outlives its walkthrough`() {
         var retention = ShowRetention()
         #expect((retention.mediaDays, retention.packageDays, retention.gigabytes) == (1, 7, 2))

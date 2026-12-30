@@ -119,6 +119,27 @@ import Testing
         #expect(next.retention == retention && next.model == "some-model")
     }
 
+    @Test func `a list that couldn't be read comes back by itself`() async throws {
+        let bench = try Bench(), library = bench.library, root = bench.base.appending(path: "Show")
+        try Data("in the way".utf8).write(to: root)
+        await library.refresh()
+        #expect(library.isUnreadable && library.walkthroughs == nil)
+        try FileManager.default.removeItem(at: root)
+        try bench.add("a")
+        library.changed()
+        for _ in 0..<500 where library.walkthroughs == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(library.walkthroughs?.map(\.id) == ["a"] && !library.isUnreadable)
+    }
+
+    @Test func `a run with its own models or choices saves none for Show`() throws {
+        let bench = try Bench()
+        for key in ["modelSelection", "ShowKeepDays"] {
+            let library = ShowLibrary(defaults: try #require(LaunchDefaults(suite: bench.suite, arguments: [key: "1"])))
+            library.setModel("some-model")
+            #expect(library.model == "some-model" && ShowLibrary(defaults: bench.defaults).model == nil)
+        }
+    }
+
     @Test func `a test launch's choices end with it`() throws {
         let bench = try Bench(isTest: true)
         var retention = bench.library.retention
@@ -139,7 +160,8 @@ import Testing
                                       display: ShowDisplay(bounds: ShowRect(x: 0, y: 0, width: 1, height: 1), pixelWidth: 1, pixelHeight: 1), speech: speech,
                                       marks: [ShowMark(number: 1, atMs: 5, position: nil)],
                                       artifacts: [ShowArtifact(kind: .recording, status: video ? .available : .expired, file: video ? ShowPath(rawValue: "recording.mp4") : nil)])
-            return ShowWalkthroughWords(ShowStoredSession(session: session, folder: URL(filePath: "/a"), isKept: kept, bytes: 52_000_000), ShowRetention(),
+            return ShowWalkthroughWords(ShowStoredSession(session: session, folder: URL(filePath: "/a"), isKept: kept, bytes: 52_000_000,
+                                                          recordedMs: session.startedAtMs), ShowRetention(),
                                         now: now, calendar: calendar, locale: Locale(identifier: "en_GB"))
         }
         #expect(words(hoursAgo: 1).title.hasSuffix("14:00"))

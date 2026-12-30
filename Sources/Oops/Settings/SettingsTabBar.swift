@@ -5,6 +5,12 @@ extension SettingsTab {
     /// The tabs this build has: Show's only behind its debug flag.
     static let available = allCases.filter { $0 != .show || DebugFlags.show }
 
+    /// The tab a launch opens on: General where this build lacks the one it names.
+    static func opening(_ name: String?) -> Self {
+        let tab = launch(name)
+        return available.contains(tab) ? tab : .general
+    }
+
     var symbol: String {
         switch self {
         case .general: "gearshape"

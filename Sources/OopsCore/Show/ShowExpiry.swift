@@ -19,7 +19,7 @@ public extension ShowStoredSession {
     func expiry(_ retention: ShowRetention, now: Int = ShowStore.now()) -> ShowExpiry {
         if isKept { return .kept }
         func date(_ ms: Int) -> Date { Date(timeIntervalSince1970: Double(ms) / 1_000) }
-        let end = session.startedAtMs + retention.packageMs, video = min(session.startedAtMs + retention.mediaMs, end)
+        let end = recordedMs + retention.packageMs, video = min(recordedMs + retention.mediaMs, end)
         if end <= now { return .due }
         return hasVideo && video > now ? .video(until: date(video)) : .package(until: date(end))
     }
