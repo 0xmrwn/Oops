@@ -4,7 +4,7 @@ import OopsCore
 /// Show's section of the menu, while Show has a shortcut: everything its keys and its capsule do, for when neither can be
 /// used.
 extension MenuBar {
-    private enum Tag { static let separator = 0x5401, header = 0x5402, toggle = 0x5403, mark = 0x5404, discard = 0x5405, allow = 0x5406, copy = 0x5407 }
+    private enum Tag { static let separator = 0x5401, header = 0x5402, toggle = 0x5403, mark = 0x5404, discard = 0x5405, allow = 0x5406, copy = 0x5407, all = 0x5408 }
 
     func installShowItems(in menu: NSMenu) {
         guard ShortcutSettings.Action.available.contains(.show) else { return }
@@ -15,10 +15,12 @@ extension MenuBar {
         let copy = NSMenuItem(title: "Copy walkthrough again", action: #selector(copyShow), keyEquivalent: "")
         copy.toolTip = "Works for an agent that can read files on this Mac"
         copy.image = Self.symbol("doc.on.doc")
+        let all = NSMenuItem(title: "All walkthroughs…", action: #selector(showWalkthroughs), keyEquivalent: "")
+        all.image = Self.symbol(ShowPage.listSymbol)
         mark.image = Self.symbol("mappin.and.ellipse")
         discard.image = Self.symbol("trash")
         for (item, tag) in [(NSMenuItem.separator(), Tag.separator), (.sectionHeader(title: "Show"), Tag.header), (allow, Tag.allow),
-                            (toggle, Tag.toggle), (mark, Tag.mark), (discard, Tag.discard), (copy, Tag.copy)] {
+                            (toggle, Tag.toggle), (mark, Tag.mark), (discard, Tag.discard), (copy, Tag.copy), (all, Tag.all)] {
             item.tag = tag
             menu.addItem(item)
         }
@@ -28,7 +30,7 @@ extension MenuBar {
     @discardableResult func updateShowItems() -> Bool {
         guard let menu = statusItem.menu, let toggle = menu.item(withTag: Tag.toggle) else { return false }
         let show = show(), phase = show?.take.phase ?? .idle, on = show != nil && ShortcutSettings.shared.shortcut(.show) != nil
-        for tag in [Tag.separator, Tag.header, Tag.toggle] { menu.item(withTag: tag)?.isHidden = !on }
+        for tag in [Tag.separator, Tag.header, Tag.toggle, Tag.all] { menu.item(withTag: tag)?.isHidden = !on }
         toggle.title = switch phase {
         case .recording: "Finish walkthrough"
         case .finalizing: "Preparing walkthrough"
@@ -53,7 +55,7 @@ extension MenuBar {
             else { allow.isHidden = true }
         }
         if #available(macOS 27, *) {
-            for tag in [Tag.toggle, Tag.mark, Tag.discard, Tag.allow, Tag.copy] { menu.item(withTag: tag)?.preferredImageVisibility = .visible }
+            for tag in [Tag.toggle, Tag.mark, Tag.discard, Tag.allow, Tag.copy, Tag.all] { menu.item(withTag: tag)?.preferredImageVisibility = .visible }
         }
         return on
     }
@@ -70,6 +72,11 @@ extension MenuBar {
     @objc private func markShow() { Task { await Task.yield(); show()?.mark() } }
     @objc private func discardShow() { show()?.discard() }
     @objc private func copyShow() { show()?.copyAgain() }
+    @objc private func showWalkthroughs() {
+        ShowLibrary.shared.wantsPage = true
+        openSettings()
+    }
+
     @objc private func allowShow() { Task { await Task.yield(); show()?.allow() } }
 }
 

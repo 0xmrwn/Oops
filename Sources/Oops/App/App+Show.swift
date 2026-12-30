@@ -7,11 +7,15 @@ extension AppDelegate {
         #if DEBUG
         guard DebugFlags.show else { return nil }
         let script = ShowScript(DebugFlags.showScript)
-        let store = ShowStore(root: script?.root ?? URL.applicationSupportDirectory.appending(path: "oops/Show", directoryHint: .isDirectory),
+        let folder = script?.root ?? DebugFlags.showFolder
+        let store = ShowStore(root: folder ?? URL.applicationSupportDirectory.appending(path: "oops/Show", directoryHint: .isDirectory),
                               documents: ShowDocuments.write)
-        showSweep = ShowSweep(store: store)
         let loudness = DictationLoudnessFeed(), hotkeys = ShowHotkeys()
         let access: any ShowAccessSource = DebugFlags.showAccess.flatMap(ShowRehearsedAccess.init) ?? ShowSystemAccess()
+        let clipboard = script?.clipboard ?? (folder != nil || Self.isRehearsingShow ? ShowRehearsal.clipboard : .general)
+        // Before the first cleanup, which goes by what was chosen.
+        ShowLibrary.shared.open(store, access: access, clipboard: clipboard, isTest: folder != nil || Self.isRehearsingShow)
+        showSweep = ShowSweep(store: store) { _ in Task { @MainActor in ShowLibrary.shared.changed() } }
         let show = ShowController(
             access: access, target: { script.map(\.target) ?? ShowTarget.underPointer() },
             refusal: {
@@ -23,7 +27,7 @@ extension AppDelegate {
             makeCapture: { [weak self] in Self.makeCapture(store, script) { try await self?.narration($0) } },
             drop: ShowDropOwner(owner: drop, loudness: loudness) { script?.mouse ?? NSEvent.mouseLocation }, loudness: loudness,
             arm: { if script == nil { hotkeys.arm(ShowCommand.free($0, taken: ShowCommand.taken)) } }, status: { [weak self] in self?.preferences.status = $0 },
-            clipboard: script?.clipboard ?? (Self.isRehearsingShow ? ShowRehearsal.clipboard : .general),
+            clipboard: clipboard,
             recall: { id in Self.isRehearsingShow ? ShowRehearsal.handoff : try await Task.detached { try store.handoff(id) }.value }
         )
         hotkeys.pressed = { [weak show] in show?.perform($0) }
@@ -57,15 +61,18 @@ extension AppDelegate {
 
     private static func makeCapture(_ store: ShowStore, _ script: ShowScript?, transcribe: @escaping ShowWalkthrough.Transcribe) -> any ShowCapture {
         if isRehearsingShow { return ShowRehearsal(failing: DebugFlags.showFails) }
-        guard let script else { return ShowWalkthrough(store: store, transcribe: transcribe) }
-        return ShowWalkthrough(store: store, transcribe: transcribe) {
-            ShowRecorder(folder: $0, screen: ShowScreenStream(showsPointer: false), source: script.voice, pointer: ShowPointerRecorder { script.pointer })
-        }
+        let walkthrough = script.map { script in
+            ShowWalkthrough(store: store, transcribe: transcribe) {
+                ShowRecorder(folder: $0, screen: ShowScreenStream(showsPointer: false), source: script.voice, pointer: ShowPointerRecorder { script.pointer })
+            }
+        } ?? ShowWalkthrough(store: store, transcribe: transcribe)
+        walkthrough.published = { ShowLibrary.shared.changed() }
+        return walkthrough
     }
 
     /// The words of a walkthrough's voice, from a model on this Mac; nil without one.
     private func narration(_ samples: [Float]) async throws -> SpeechTranscription? {
-        guard let dictation, let model = preferences.providers.narrationModel(.shared, override: DebugFlags.dictationModel, entries: VocabularyStore.shared.entries)
+        guard let dictation, let model = preferences.providers.narrationModel(.shared, chosen: ShowLibrary.shared.model, override: DebugFlags.dictationModel, entries: VocabularyStore.shared.entries)
         else { return nil }
         return try await dictation.narration(samples, model: model.file, language: model.language, vocabulary: model.vocabulary)
     }

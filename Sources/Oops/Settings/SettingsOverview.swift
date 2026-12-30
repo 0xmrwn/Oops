@@ -13,7 +13,7 @@ struct FeatureOverview: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach([SettingsTab.fix, .dictate, .actions], id: \.self) { tab in
+            ForEach(SettingsTab.available.filter { $0 != .general }) { tab in
                 row(tab)
             }
         }
@@ -76,6 +76,9 @@ struct FeatureOverview: View {
             let detail = keyboards.settings.enabled && !keyboards.settings.mappings.isEmpty ? "Follows keyboard"
                 : DictateModelCard.name(language)
             return FeatureSetup(mark: .speech(DictateModelCard.maker(option.reference)), value: option.name, detail: detail)
+        case .show:
+            guard let model = store.narrator(local, chosen: ShowLibrary.shared.model) else { return FeatureSetup(value: "Choose a speech model", missing: true) }
+            return FeatureSetup(mark: .speech(model.maker), value: model.name)
         default:
             let count = ActionLibraryModel.shared.library.actions.count
             return FeatureSetup(value: count == 0 ? "No actions" : count == 1 ? "1 action" : "\(count) actions")

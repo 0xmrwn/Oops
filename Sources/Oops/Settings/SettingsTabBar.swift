@@ -2,12 +2,16 @@ import OopsCore
 import SwiftUI
 
 extension SettingsTab {
+    /// The tabs this build has: Show's only behind its debug flag.
+    static let available = allCases.filter { $0 != .show || DebugFlags.show }
+
     var symbol: String {
         switch self {
         case .general: "gearshape"
         case .fix: ShortcutSettings.Action.correct.symbol
         case .dictate: "mic"
         case .actions: "circle.grid.cross"
+        case .show: "inset.filled.rectangle.and.cursorarrow"
         }
     }
 }

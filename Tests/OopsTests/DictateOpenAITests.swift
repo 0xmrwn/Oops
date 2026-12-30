@@ -68,6 +68,18 @@ import Testing
         #expect(store.narrationModel(LocalModels(store: FakeModelStore(installed: [])), override: nil, entries: []) == nil)
     }
 
+    @Test func `a walkthrough's own model is used while it is installed`() async throws {
+        let (store, _) = try await make(key: nil)
+        let other = try #require(SpeechModelCatalog.models.first { $0.id != parakeet.id })
+        let local = LocalModels(store: FakeModelStore(installed: [parakeet.artifact.fileName, other.artifact.fileName]))
+        await local.refresh()
+        store.chooseDictateModel(.local(parakeet.id))
+        #expect(store.narrator(local, chosen: nil)?.id == parakeet.id)
+        #expect(store.narrator(local, chosen: other.id)?.id == other.id)
+        #expect(store.narrationModel(local, chosen: other.id, override: nil, entries: [])?.file == FakeModelStore.url(other.artifact.fileName))
+        #expect(store.narrator(local, chosen: "deleted")?.id == parakeet.id)
+    }
+
     @Test func `removing the key falls back to the first local model`() async throws {
         let (store, local) = try await make(key: "test-key")
         store.chooseDictateModel(try #require(store.openAIDictateReference))

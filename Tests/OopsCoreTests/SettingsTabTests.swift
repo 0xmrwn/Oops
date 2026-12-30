@@ -2,8 +2,8 @@ import XCTest
 @testable import OopsCore
 
 final class SettingsTabTests: XCTestCase {
-    func testFourTabsInOrder() {
-        XCTAssertEqual(SettingsTab.allCases, [.general, .fix, .dictate, .actions])
+    func testTabsInOrder() {
+        XCTAssertEqual(SettingsTab.allCases, [.general, .fix, .dictate, .actions, .show])
     }
     func testLaunchNamesOpenTheTabHoldingThatPage() {
         for name in ["try", "customize", "fix"] { XCTAssertEqual(SettingsTab.launch(name), .fix, name) }
@@ -12,6 +12,7 @@ final class SettingsTabTests: XCTestCase {
         }
         for name in ["dictate", "dictation", "history"] { XCTAssertEqual(SettingsTab.launch(name), .dictate, name) }
         XCTAssertEqual(SettingsTab.launch("actions"), .actions)
+        for name in ["show", "walkthroughs"] { XCTAssertEqual(SettingsTab.launch(name), .show, name) }
         XCTAssertEqual(SettingsTab.launch(nil), .general)
     }
     func testProvidersOpensGeneralWhichHoldsIt() {

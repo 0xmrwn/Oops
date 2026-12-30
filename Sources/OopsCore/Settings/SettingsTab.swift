@@ -2,7 +2,7 @@ import Foundation
 
 /// Settings' tabs, in tab-bar order; ⌘1…n select them in this order. Providers is a page inside General.
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-    case general = "General", fix = "Fix", dictate = "Dictate", actions = "Actions"
+    case general = "General", fix = "Fix", dictate = "Dictate", actions = "Actions", show = "Show"
     public var id: Self { self }
 
     /// The tab a `-SettingsPreviewTab` name opens on: a tab's own name, or a page inside one (`provider`,
@@ -12,6 +12,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case "fix", "try", "customize", "advanced": .fix
         case "dictate", "dictation", "history": .dictate
         case "actions": .actions
+        case "show", "walkthroughs": .show
         default: .general
         }
     }

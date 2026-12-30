@@ -70,7 +70,7 @@ struct Shortcut: Codable, Equatable {
 }
 
 /// The shortcuts. Fix text defaults to ⌃⌘W wherever the layout puts W; pressed again it restores (D10).
-/// Dictate, Clean up with AI and Actions have no default: without a shortcut they are off. A custom one is stored
+/// Dictate, Clean up with AI, Actions and Show have no default: without a shortcut they are off. A custom one is stored
 /// by key code under `Shortcut.<action>`.
 @MainActor @Observable final class ShortcutSettings {
     enum Action: String, CaseIterable {
@@ -121,8 +121,7 @@ struct Shortcut: Codable, Equatable {
         return custom[action] ?? defaultShortcut(action)
     }
     func defaultShortcut(_ action: Action) -> Shortcut? {
-        if action == .show { return Action.available.contains(.show) ? ShowCommand.defaultToggle(custom) : nil }
-        return Self.defaultShortcut(action, w: KeyboardLayout.keyCode(for: "w"))
+        Self.defaultShortcut(action, w: KeyboardLayout.keyCode(for: "w"))
     }
     /// ⌃⌘W to fix, a chord most people can press and that apps leave free (D8), when the layout has a W
     /// (`w`, its key code). Dictate has none.

@@ -124,12 +124,12 @@ public final class ShowStore: Sendable {
 
     // MARK: Finished walkthroughs
 
-    /// Newest first. One whose file can't be read isn't listed, and still expires.
+    /// Newest first, each without the files someone took out of it. One whose file can't be read isn't listed, and still expires.
     public func sessions() throws -> [ShowStoredSession] {
         guard let folder = try open() else { return [] }
         return try folder.names().filter(ShowPath.isSafeName).compactMap { name -> ShowStoredSession? in
             guard let directory = try folder.directory(name), let session = try? directory.session(named: name) else { return nil }
-            return ShowStoredSession(session: session, folder: url(of: name), isKept: try directory.isKept,
+            return ShowStoredSession(session: session.present(in: url(of: name)), folder: url(of: name), isKept: try directory.isKept,
                                      bytes: try directory.files().reduce(0) { $0 + $1.bytes })
         }.sorted { ($1.session.startedAtMs, $1.id) < ($0.session.startedAtMs, $0.id) }
     }
