@@ -12,7 +12,7 @@ from release_signing import ENGINE, FRAMEWORK, verify_signature
 BUNDLE_ID = "dev.0xmrwn.oops"
 MINIMUM_OS = "26.0"
 ARCHITECTURES = ("arm64",)
-TOOLCHAIN = {"xcode": "27.0", "xcode_build": "27A266a", "sdk": "27.0"}
+TOOLCHAIN = {"xcode": "27.2", "xcode_build": "27B52", "sdk": "27.2"}
 # Updates (D2). The private key lives only in the login Keychain (account KEYCHAIN_ACCOUNT) and GitHub secrets.
 FEED_URL = "https://github.com/0xmrwn/oops/releases/latest/download/appcast.xml"
 # Public by design: every copy of Oops carries it to check updates (the allow marks a scanner false positive).

@@ -66,8 +66,8 @@ def toolchain():
             f"Release toolchain mismatch: expected {TOOLCHAIN}, found {actual}; select the pinned Xcode with DEVELOPER_DIR"
         )
     swift = run(["xcrun", "swift", "--version"], capture=True).strip()
-    if "Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)" not in swift:
-        raise ValueError("Release requires the Swift compiler bundled with Xcode 27.0; check TOOLCHAINS")
+    if "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)" not in swift:
+        raise ValueError("Release requires the Swift compiler bundled with Xcode 27.2; check TOOLCHAINS")
     return actual | {"swift": swift}
 
 

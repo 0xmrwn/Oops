@@ -21,7 +21,7 @@ jobs:
     # Secrets live in this environment, so only tag pushes it allows can read them.
     environment: release
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       # Build numbers only grow: one release workflow, one run number per published build.
       BUILD_NUMBER: ${{ github.run_number }}
     steps:

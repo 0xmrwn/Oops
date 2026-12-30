@@ -139,7 +139,7 @@ asked Oops to correct.
 
 ## Build
 
-The build uses Xcode 27.0 (27A266a), Swift 6.4, Python 3 and
+The build uses Xcode 27.2 (27B52), Swift 6.4, Python 3 and
 [mise](https://mise.jdx.dev/). Tool versions are pinned in `mise.toml`.
 
 From the checkout:
