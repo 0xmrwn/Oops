@@ -51,7 +51,7 @@ extension AppDelegate {
 
     /// A Mac being locked, put to sleep or handed to someone else ends the recording and keeps it.
     private func keepWhenLeaving(_ show: ShowController) {
-        let finish: @Sendable (Notification) -> Void = { [weak show] _ in MainActor.assumeIsolated { show?.finish() } }
+        let finish: @Sendable (Notification) -> Void = { [weak show] _ in MainActor.assumeIsolated { show?.leave() } }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             workspace.addObserver(forName: name, object: nil, queue: .main, using: finish)

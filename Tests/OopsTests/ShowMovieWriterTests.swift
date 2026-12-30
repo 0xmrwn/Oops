@@ -53,6 +53,17 @@ struct ShowMovieWriterTests {
         }
     }
 
+    @Test func `a voice the encoder is behind on is written to its last word`() async throws {
+        let (writer, url) = try writer()
+        defer { try? FileManager.default.removeItem(at: url) }
+        writer.append(try frame(white: true), at: at(0))
+        // Two minutes at once, with only the last tenth of a second loud.
+        for block in 1...1_200 { writer.append(block == 1_200 ? tone(100) : silence(100), capturedThrough: at(block * 100)) }
+        _ = try await writer.finish(at: at(120_000))
+        let beep = try #require(try await firstLoud(AVURLAsset(url: url)))
+        #expect(abs(beep - 119.9) < 0.05, "\(beep)")
+    }
+
     @Test func `a cancelled movie leaves no file, and neither does one that never had a picture`() async throws {
         let (cancelled, first) = try writer()
         cancelled.append(try frame(white: true), at: at(0))

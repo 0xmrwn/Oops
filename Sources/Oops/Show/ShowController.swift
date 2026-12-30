@@ -141,11 +141,16 @@ import OSLog
     }
 
     private func ended(_ failure: ShowFailure?, take number: Int) {
-        if let failure { fail(failure, take: number) } else if take.number == number { finish() }
+        guard take.number == number else { return }
+        // Gone before it was known to have started: there is nothing to keep.
+        if failure != nil || take.phase == .starting { fail(failure ?? .screen, take: number) } else { finish() }
     }
 
-    /// Stops a recording and keeps it, if there is one: the shortcut, or a display or a Mac that is going away.
-    func finish() { if take.phase == .recording { stop() } }
+    private func finish() { if take.phase == .recording { stop() } }
+
+    /// The Mac is being locked, put to sleep or handed to someone else: a recording ends and is kept, and one that is
+    /// only starting must not begin behind it.
+    func leave() { if take.phase == .starting { discard() } else { finish() } }
 
     private func stop() {
         guard let capture, take.finish() else { return }

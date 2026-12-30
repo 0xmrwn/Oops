@@ -127,6 +127,13 @@ import Testing
         try await expectReleased()
     }
 
+    @Test func `a display that goes away right after its first picture fails the start`() async throws {
+        screen.leavesAtOnce = true
+        await #expect(throws: ShowFailure.screen) { try await recorder().start(on: target) { _ in Issue.record("told as if recording") } }
+        #expect(isGone)
+        try await expectReleased()
+    }
+
     @Test func `a folder that can't be made fails before anything is turned on`() async throws {
         try Data().write(to: folder)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -138,10 +145,11 @@ import Testing
 
 /// A display that shows a new grey every 40 ms.
 private final class FakeScreen: ShowScreenSource {
-    private struct State { var refuses = false, isBlank = false, starts = 0; var task: Task<Void, Never>?; var stopped: (@Sendable () -> Void)? }
+    private struct State { var refuses = false, isBlank = false, leavesAtOnce = false, starts = 0; var task: Task<Void, Never>?; var stopped: (@Sendable () -> Void)? }
     private let state = Mutex(State())
     var refuses: Bool { get { state.withLock { $0.refuses } } set { state.withLock { $0.refuses = newValue } } }
     var isBlank: Bool { get { state.withLock { $0.isBlank } } set { state.withLock { $0.isBlank = newValue } } }
+    var leavesAtOnce: Bool { get { state.withLock { $0.leavesAtOnce } } set { state.withLock { $0.leavesAtOnce = newValue } } }
     var starts: Int { state.withLock { $0.starts } }
     var isRunning: Bool { state.withLock { $0.task != nil } }
 
@@ -150,6 +158,7 @@ private final class FakeScreen: ShowScreenSource {
             state.starts += 1
             if state.refuses { throw CocoaError(.featureUnsupported) }
             let isBlank = state.isBlank
+            if state.leavesAtOnce { stopped() }
             state.stopped = stopped
             state.task = Task.detached {
                 var shade: Int32 = 0

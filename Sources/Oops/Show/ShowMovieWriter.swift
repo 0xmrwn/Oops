@@ -20,6 +20,8 @@ final class ShowMovieWriter: @unchecked Sendable {
     private static let stillness = 1.0
     /// How late a frame may still come after the moment it shows.
     private static let latency = 0.5
+    /// How long the voice still waiting has to be written once the movie ends.
+    private static let patience = Duration.seconds(10)
 
     private let queue = DispatchQueue(label: "oops.show.writer", qos: .userInitiated)
     private let url: URL
@@ -91,7 +93,7 @@ final class ShowMovieWriter: @unchecked Sendable {
         queue.async { [self] in
             guard !isOver else { return }
             hold(until: seconds(capturedThrough) - Self.latency)
-            let from = voice.count, samples = voice.place(block, capturedThrough: capturedThrough)
+            let from = voice.written, samples = voice.place(block, capturedThrough: capturedThrough)
             guard !samples.isEmpty else { return }
             guard let buffer = buffer(samples, from: from) else { return fail() }
             waiting.append(buffer)
@@ -110,12 +112,14 @@ final class ShowMovieWriter: @unchecked Sendable {
                     waitUntilReady(video)
                     write(last.picture, seconds: end - 1 / Double(ShowMovie.framesPerSecond))
                 }
-                waitUntilReady(audio)
-                flushVoice()
-                guard !isOver else { return done.resume(returning: nil) }
+                video.markAsFinished()
+                // The last words are written, or the movie isn't whole.
+                let deadline = ContinuousClock.now + Self.patience
+                while !isOver, !waiting.isEmpty, ContinuousClock.now < deadline { waitUntilReady(audio); flushVoice() }
+                guard !isOver, waiting.isEmpty else { abandon(); return done.resume(returning: nil) }
                 isOver = true
                 last = nil
-                video.markAsFinished(); audio.markAsFinished()
+                audio.markAsFinished()
                 writer.endSession(atSourceTime: CMTime(seconds: end, preferredTimescale: Self.timescale))
                 writer.finishWriting { [self] in
                     queue.async { [self] in

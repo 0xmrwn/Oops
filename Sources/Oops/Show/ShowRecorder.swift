@@ -25,6 +25,8 @@ import Synchronization
     private var clock: ShowClock?
     private var ended: (@MainActor (ShowFailure?) -> Void)?
     private var isCancelled = false
+    /// The display went away, maybe before there was anyone to tell.
+    private var isScreenGone = false
     private(set) var recording: Recording?
 
     /// `folder` must not exist yet. `patience` is how long the display has to send its first picture.
@@ -58,7 +60,7 @@ import Synchronization
         try proceed()
         do {
             try await screen.start(target, frame: { [intake] in intake.shown($0, at: $1) }, stopped: { [weak self] in
-                Task { @MainActor in self?.end(nil) }
+                Task { @MainActor in self?.isScreenGone = true; self?.end(nil) }
             })
         } catch {
             Self.log.error("screen failed: \(String(describing: error), privacy: .public)")
@@ -104,7 +106,7 @@ import Synchronization
 
     private var file: URL { folder.appending(path: "recording.mp4") }
 
-    private func proceed() throws(ShowFailure) { if isCancelled { throw .screen } }
+    private func proceed() throws(ShowFailure) { if isCancelled || isScreenGone { throw .screen } }
 
     private func end(_ failure: ShowFailure?) {
         defer { ended = nil }

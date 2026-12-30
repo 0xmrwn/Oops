@@ -25,7 +25,7 @@ struct ShowMovieTests {
         for (index, late) in [0, 8, -6, 3, 12].enumerated() {
             #expect(track.place(block(100), capturedThrough: at((index + 1) * 100 + late)).count == 1_600)
         }
-        #expect(track.count == 8_000)
+        #expect(track.written == 8_000)
     }
 
     @Test func `nothing heard before the start gets in`() {
@@ -33,20 +33,23 @@ struct ShowMovieTests {
         #expect(track.place(block(100), capturedThrough: CaptureInstant(nanoseconds: origin.nanoseconds - 1)).isEmpty)
         let across = block(60, 0.2) + block(40, 0.9)
         #expect(track.place(across, capturedThrough: at(40)) == block(40, 0.9))
-        #expect(track.count == 640)
+        #expect(track.written == 640)
+
+        var barely = ShowVoiceTrack(clock: ShowClock(origin: origin))
+        #expect(barely.place(block(8, 0.2) + block(2, 0.9), capturedThrough: at(2)) == block(2, 0.9), "less than times jitter by")
     }
 
     @Test func `a late or lost microphone leaves silence its own length`() {
         var track = ShowVoiceTrack(clock: ShowClock(origin: origin))
         #expect(track.place(block(100), capturedThrough: at(400)) == block(300, 0) + block(100))
         #expect(track.place(block(100), capturedThrough: at(1_500)) == block(1_000, 0) + block(100))
-        #expect(track.count == 1_500 * 16)
+        #expect(track.written == 1_500 * 16)
     }
 
     @Test func `audio told twice is written once`() {
         var track = ShowVoiceTrack(clock: ShowClock(origin: origin))
         _ = track.place(block(200), capturedThrough: at(200))
         #expect(track.place(block(100, 0.5), capturedThrough: at(250)).count == 800)
-        #expect(track.count == 4_000)
+        #expect(track.written == 4_000)
     }
 }

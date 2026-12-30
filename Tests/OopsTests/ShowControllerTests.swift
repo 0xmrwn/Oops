@@ -95,16 +95,33 @@ import Testing
 
     @Test func `a display that goes away, or a Mac that locks, keeps what was recorded`() async throws {
         let unplugged = ShowBench(), locked = ShowBench()
-        locked.show.finish()
+        locked.show.leave()
         #expect(locked.show.take.phase == .idle, "nothing to finish")
         for bench in [unplugged, locked] { try await bench.record() }
         unplugged.capture.ended?(nil)
-        locked.show.finish()
+        locked.show.leave()
         for bench in [unplugged, locked] {
             #expect(bench.show.take.phase == .finalizing)
             try await until { bench.capture.finishing }
             bench.capture.finish(nil)
             try await until { bench.show.take.phase == .ready }
+        }
+    }
+
+    @Test func `a Mac that locks, or a display that goes away, during the start leaves nothing recording`() async throws {
+        let unplugged = ShowBench(), locked = ShowBench()
+        for bench in [unplugged, locked] {
+            bench.show.toggle()
+            try await until { bench.captures.first?.starting == true }
+        }
+        unplugged.capture.ended?(nil)
+        locked.show.leave()
+        #expect(unplugged.show.take.phase == .failed(.screen))
+        #expect(locked.show.take.phase == .cancelled)
+        for bench in [unplugged, locked] {
+            bench.capture.start(nil)
+            try await until { bench.capture.cancelled == 2 }
+            #expect(!bench.drop.states.contains(.recording))
         }
     }
 

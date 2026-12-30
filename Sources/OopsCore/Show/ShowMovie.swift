@@ -36,15 +36,18 @@ public struct ShowVoiceTrack: Equatable, Sendable {
     static let jitter = samplesFor(.milliseconds(20), sampleRate: DictationCapture.sampleRate)
 
     private let clock: ShowClock
-    /// Samples placed so far, from the start.
-    public private(set) var count = 0
+    /// How many samples have been placed, from the start.
+    public private(set) var written = 0
 
     public init(clock: ShowClock) { self.clock = clock }
 
     /// The samples to write next for a 16 kHz block whose last sample was captured at `capturedThrough`.
     public mutating func place(_ block: [Float], capturedThrough: CaptureInstant) -> [Float] {
         guard let sinceStart = capturedThrough.checkedDuration(since: clock.origin) else { return [] }
-        let end = samplesFor(sinceStart, sampleRate: DictationCapture.sampleRate), offset = end - block.count - count
+        let end = samplesFor(sinceStart, sampleRate: DictationCapture.sampleRate)
+        // The start is exact: whatever a block's time jitters by, nothing from before it stays.
+        let block = written == 0 ? Array(block.suffix(end)) : block
+        let offset = end - block.count - written
         let placed: [Float] = if offset > Self.jitter {
             Array(repeating: 0, count: offset) + block
         } else if offset < -Self.jitter {
@@ -52,7 +55,7 @@ public struct ShowVoiceTrack: Equatable, Sendable {
         } else {
             block
         }
-        count += placed.count
+        written += placed.count
         return placed
     }
 }
