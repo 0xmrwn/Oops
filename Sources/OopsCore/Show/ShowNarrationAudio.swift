@@ -54,9 +54,10 @@ public struct ShowNarrationAudio: Equatable, Sendable {
         samples.append(contentsOf: block)
     }
 
-    /// When the audio `milliseconds` after the first sample was captured; nil before any was.
+    /// When the audio `milliseconds` after the first sample was captured, or the end of the audio when a model's time
+    /// is past it; nil without any audio.
     func instant(atMs milliseconds: Int) -> CaptureInstant? {
-        instant(ofSample: milliseconds * DictationCapture.sampleRate / 1_000)
+        instant(ofSample: min(milliseconds * DictationCapture.sampleRate / 1_000, samples.count))
     }
 
     private func instant(ofSample sample: Int) -> CaptureInstant? {

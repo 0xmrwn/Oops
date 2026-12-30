@@ -17,7 +17,8 @@ final class EngineTimingTests: XCTestCase {
         let plain = try await engine.transcribe(samples)
         let heard = try await engine.transcribeTimed(samples)
         XCTAssertEqual(heard.text, plain)
-        guard !heard.words.isEmpty else { throw XCTSkip("\(path) doesn't time words") }
+        if SpeechWordLag.of(SpeechModelCatalog.model(atPath: path)) == nil, heard.words.isEmpty { throw XCTSkip("\(path) doesn't time words") }
+        XCTAssertFalse(heard.words.isEmpty, "a model measured for its word times returned none")
         XCTAssertEqual(heard.words.map(\.text).joined(separator: " "), plain)
         XCTAssertEqual(heard.words.map(\.startMs), heard.words.map(\.startMs).sorted())
         XCTAssertLessThanOrEqual(try XCTUnwrap(heard.words.last).endMs, samples.count / 16 + 100)

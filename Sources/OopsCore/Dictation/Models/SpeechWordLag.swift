@@ -21,6 +21,7 @@ public struct SpeechWordLag: Equatable, Sendable {
          SpeechWordLag(start: 280, startAfterPause: 520, pause: 250, end: 195))
     ]
 
+    /// A model's file was checked against its hash as it was downloaded; it isn't hashed again here.
     public static func of(_ model: SpeechModel?) -> SpeechWordLag? {
         measured.first { $0.id == model?.id && $0.sha256 == model?.artifact.sha256 }?.lag
     }

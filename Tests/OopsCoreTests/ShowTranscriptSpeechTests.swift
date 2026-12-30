@@ -45,11 +45,26 @@ final class ShowTranscriptSpeechTests: XCTestCase {
         let text = "Move this there."
         let segments = [("Move this there.", 0, 1_000)]
         for words in [[("Move", 0, 100), ("these", 100, 200), ("there.", 200, 300)], [("Move", 0, 100), ("there.", 200, 300)],
+                      [("Move", 0, 100), ("this", 100, 200)],
                       [("Move", 0, 100), ("this", 100, 200), ("there.", 200, 300), ("there.", 300, 400)]] {
             let transcript = narration(text, words: words, segments: segments)
             XCTAssertEqual(transcript.timing, .segments, "\(words)")
             XCTAssertEqual(transcript.text, text)
         }
+    }
+
+    func testASegmentAfterUntimedTextIsAWholePieceOfIt() {
+        let transcript = narration("Bend. The end.", segments: [("end.", 500, 900)])
+        XCTAssertEqual(transcript.ranges.map(\.offset), [10])
+        XCTAssertEqual(narration("Bend.", segments: [("end.", 500, 900)]), ShowTranscript(untimed: "Bend."))
+        // Segments that follow each other need no space between them.
+        XCTAssertEqual(narration("これを動かす。次はあれ。", segments: [("これを動かす。", 0, 900), ("次はあれ。", 900, 1_500)]).ranges.map(\.offset), [0, 7])
+    }
+
+    func testATimePastTheAudioIsItsEnd() {
+        let transcript = narration("Move this", words: [("Move", 2_800, 2_990), ("this", 2_990, 3_400)], startsAt: 100)
+        XCTAssertEqual(transcript.ranges.map(\.startMs), [2_900, 3_090])
+        XCTAssertEqual(transcript.ranges.map(\.endMs), [3_090, 3_100])
     }
 
     func testTheTextIsWholeWhenNoTimeFits() {

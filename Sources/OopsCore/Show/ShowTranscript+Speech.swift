@@ -16,22 +16,27 @@ public extension ShowTranscript {
         self.init(untimed: heard.text)
     }
 
-    /// Where each span is in the text, one after the other, in code points; nil when one isn't there. Only whitespace
-    /// may stand between two of them unless `skippingText`.
+    /// Where each span is in the text, one after the other, in code points; nil when one isn't there. Text no span has
+    /// may only be left out when `skippingText`, and then the span after it is a whole piece of text, never the end of
+    /// another word.
     private static func offsets(of spans: [SpeechSpan], in text: String, skippingText: Bool) -> [Int]? {
         let scalars = Array(text.unicodeScalars)
+        func isSpace(_ index: Int) -> Bool { !scalars.indices.contains(index) || scalars[index].properties.isWhitespace }
         var offsets: [Int] = [], next = 0
         for span in spans {
             let said = Array(span.text.unicodeScalars)
-            while next + said.count <= scalars.count, !scalars[next ..< next + said.count].elementsEqual(said) {
-                guard skippingText || scalars[next].properties.isWhitespace else { return nil }
+            var skipped = false
+            while next + said.count <= scalars.count {
+                if scalars[next ..< next + said.count].elementsEqual(said), !skipped || (isSpace(next - 1) && isSpace(next + said.count)) { break }
+                if !isSpace(next) { skipped = true }
+                guard skippingText || !skipped else { return nil }
                 next += 1
             }
             guard next + said.count <= scalars.count else { return nil }
             offsets.append(next)
             next += said.count
         }
-        return offsets
+        return skippingText || (next ..< scalars.count).allSatisfy(isSpace) ? offsets : nil
     }
 
     /// The spans on the walkthrough's clock. What was said before it started or after it ended stays in the text without
