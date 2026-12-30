@@ -115,7 +115,9 @@ struct ShowCleanupPass {
                     pass.items.append(Item(name: name, folder: try directory.info().identity, isFinished: true, recordedMs: try pass.date(directory, session.startedAtMs),
                                            bytes: bytes, hasMedia: !media.isEmpty,
                                            isHalfExpired: isGone || (recording?.status == .expired && !media.isEmpty)))
-                } catch where error is ShowFormatError || error as? ShowStoreError == .wrongSession {
+                } catch where error is ShowFormatError || [.wrongSession, .notFound].contains(error as? ShowStoreError) {
+                    // Deleted while it was looked at.
+                    guard try directory.info(ShowStore.timeline) != nil else { return }
                     // Another version's, or damaged: nothing in it can be updated, so it goes whole or not at all.
                     pass.items.append(Item(name: name, folder: try directory.info().identity, isFinished: true, recordedMs: try pass.date(directory),
                                            bytes: bytes, hasMedia: false))
@@ -186,6 +188,9 @@ struct ShowCleanupPass {
         let item = items[index]
         attempt { pass in
             guard let parent = item.isFinished ? pass.folder : try pass.folder.directory(ShowStore.staging) else { return }
+            // For a draft, not while another begins (`ShowStore.begin`).
+            guard try item.isFinished || parent.lock(.exclusive, patience: .zero) else { pass.items[index].isInUse = true; return }
+            defer { if !item.isFinished { parent.unlock() } }
             guard let held = try pass.hold(item, in: parent) else { pass.items[index].isInUse = true; return }
             if item.isFinished, try held.isKept { pass.noteKept(index); return }
             try withExtendedLifetime(held) { try pass.store.discard(item.name, from: parent, reclaimed: &pass.result.reclaimedBytes) }
@@ -224,6 +229,8 @@ struct ShowCleanupPass {
                 try update()
             }
             try erase()
+            // All this writing dated the folder today, and its date can be the only one it has.
+            try held.setModified(ms: item.recordedMs)
             pass.items[index].hasMedia = false
             pass.result.expired.append(item.name)
         }
@@ -232,7 +239,9 @@ struct ShowCleanupPass {
     /// The folder that was found as `item`, held alone; nil when it is in use, or gone, even if another took its name.
     private func hold(_ item: Item, in parent: ShowDirectory) throws -> ShowDirectory? {
         guard let held = try hold(item.name, in: parent), try held.info().identity == item.folder else { return nil }
-        return held
+        // Some disks give a new folder the number of one just deleted, so its date has to be the same too.
+        let startedAtMs = item.isFinished ? (try? held.session(named: item.name))?.startedAtMs : nil
+        return try date(held, startedAtMs) == item.recordedMs ? held : nil
     }
 
     private func hold(_ name: String, in parent: ShowDirectory) throws -> ShowDirectory? {

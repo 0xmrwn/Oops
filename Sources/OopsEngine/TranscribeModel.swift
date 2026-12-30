@@ -5,6 +5,8 @@ import OopsCore
 /// A loaded model, freed with its last reference: what the engine holds between uses.
 protocol LoadedModel: AnyObject {
     func run(_ samples: [Float], language: String?, vocabulary: VocabularyDelivery?) throws(SpeechEngineError) -> String
+    /// `run`, with the times the model returned: copied before anything else can use the session.
+    func runTimed(_ samples: [Float], language: String?, vocabulary: VocabularyDelivery?) throws(SpeechEngineError) -> SpeechTranscription
     /// Starts streaming on the model's session, ending any stream still open there.
     func beginStream(_ context: SpeechModelLiveContext, language: String?) throws(SpeechEngineError)
     /// Feeds the open stream; the words so far when they changed.
@@ -13,8 +15,12 @@ protocol LoadedModel: AnyObject {
     func resetStream()
 }
 
-/// Stand-ins that never stream need none of it.
+/// Stand-ins that never stream or time anything need none of it.
 extension LoadedModel {
+    func runTimed(_ samples: [Float], language: String?, vocabulary: VocabularyDelivery?) throws(SpeechEngineError) -> SpeechTranscription {
+        try SpeechTranscription(text: run(samples, language: language, vocabulary: vocabulary))
+    }
+
     func beginStream(_ context: SpeechModelLiveContext, language: String?) throws(SpeechEngineError) {
         throw .streamingUnsupported
     }

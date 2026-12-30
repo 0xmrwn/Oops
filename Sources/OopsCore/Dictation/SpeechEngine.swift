@@ -14,6 +14,9 @@ public protocol SpeechEngine: Sendable {
     /// its only language. `vocabulary` is the user's list as this engine takes it (`VocabularyRouting`): a Parakeet
     /// bias or a context prompt reaches a local engine, OpenAI keywords the OpenAI engine; anything else sends nothing.
     func transcribe(_ samples: [Float], language: String?, vocabulary: VocabularyDelivery?) async throws -> String
+    /// The same single run as `transcribe`, with the times the model returned beside the same text. An engine whose
+    /// model returns none gives the text alone.
+    func transcribeTimed(_ samples: [Float], language: String?, vocabulary: VocabularyDelivery?) async throws -> SpeechTranscription
     /// Starts one dictation's streaming session over the loaded model (local) or a new connection (hosted), taking
     /// `language` and `vocabulary` as `transcribe` does. Returns at once: a hosted engine connects in the background
     /// and holds the audio appended meanwhile. Throws `SpeechEngineError.streamingUnsupported` for a model that can't
@@ -27,6 +30,11 @@ public extension SpeechEngine {
     /// Engines that can't stream (and test fakes) need nothing more.
     func startStream(language: String?, vocabulary: VocabularyDelivery?) async throws -> any SpeechStream {
         throw SpeechEngineError.streamingUnsupported
+    }
+
+    /// Engines that only write text (a hosted one, test fakes).
+    func transcribeTimed(_ samples: [Float], language: String?, vocabulary: VocabularyDelivery?) async throws -> SpeechTranscription {
+        try await SpeechTranscription(text: transcribe(samples, language: language, vocabulary: vocabulary))
     }
 }
 
@@ -45,9 +53,16 @@ public protocol SpeechStream: AnyObject, Sendable {
     /// pass over every sample appended (streamed text can differ from it, and lacks the closing punctuation); a
     /// hosted stream commits the turn once and returns the completed transcript. Throws `SpeechEngineError`.
     func finish() async throws -> String
+    /// `finish`, in its place, with the times of that same final text where the engine has them; never those of the
+    /// live words.
+    func finishTimed() async throws -> SpeechTranscription
     /// Abandons the dictation: nothing more is sent or committed, and a connection closes. Safe to call twice and
     /// after `finish`.
     func cancel() async
+}
+
+public extension SpeechStream {
+    func finishTimed() async throws -> SpeechTranscription { try await SpeechTranscription(text: finish()) }
 }
 
 /// The words heard so far while a dictation streams.

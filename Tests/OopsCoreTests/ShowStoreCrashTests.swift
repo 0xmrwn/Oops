@@ -221,6 +221,20 @@ struct ShowStoreCrashTests {
         try await cleaner.value
     }
 
+    @Test func `a cleanup never takes a draft that is just beginning`() async throws {
+        // Every draft that nobody holds is due at once.
+        let fixture = try Fixture(ShowRetention(mediaMs: 0), patience: .seconds(60)), other = fixture.relaunched()
+        let cleaner = Task.detached { () async throws in
+            while !Task.isCancelled {
+                #expect(try other.cleanUp().removed.isEmpty)
+                await Task.yield()
+            }
+        }
+        for _ in 0..<300 { try fixture.store.begin(id: "new").discard() }
+        cleaner.cancel()
+        try await cleaner.value
+    }
+
     @Test func `the sweep cleans up at launch and while it lives`() async throws {
         let fixture = try Fixture()
         for (id, hours) in [("one", 0), ("two", 1)] { try fixture.add(id, hours: hours) }
