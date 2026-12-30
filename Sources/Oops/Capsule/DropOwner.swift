@@ -7,6 +7,8 @@ struct DropFeature: Hashable, Sendable {
     static let fix = DropFeature(name: "fix")
     static let dictate = DropFeature(name: "dictate")
     static let actions = DropFeature(name: "actions")
+    /// A walkthrough being recorded.
+    static let show = DropFeature(name: "show")
     /// An agent run: at the caret while the person stays in its field, and nowhere while they work elsewhere.
     static let agent = DropFeature(name: "agent")
 }

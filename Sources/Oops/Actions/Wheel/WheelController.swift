@@ -88,8 +88,8 @@ import QuartzCore
     private func open() {
         if actions.isBusy { return refuse(nil, "busy") }
         if let holder = drop.holder {
-            // Its own drop at work says nothing; Fix's or Dictate's says why, as Dictate does in their place.
-            return holder == .actions ? refuse(nil, "held") : refuse(CorrectionSession.dropTaken, holder == .fix ? "fix" : "dictate")
+            // Its own drop at work says nothing; another feature's says why, as Dictate does in their place.
+            return holder == .actions ? refuse(nil, "held") : refuse(CorrectionSession.dropTaken, holder.name)
         }
         // Another app's secure input hides every key from a tap: the wheel would hear nothing.
         if IsSecureEventInputEnabled() { return refuse("Another app is protecting what you type, so Actions can’t open.", "secure") }

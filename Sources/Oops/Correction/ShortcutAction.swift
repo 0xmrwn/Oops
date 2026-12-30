@@ -2,6 +2,9 @@ import OopsCore
 
 /// How each shortcut's action shows in Settings, the menu and General's overview.
 extension ShortcutSettings.Action {
+    /// The actions this build has: Show only behind its debug flag, so elsewhere its shortcut is never read, saved or registered.
+    static let available = allCases.filter { $0 != .show || DebugFlags.show }
+
     /// The action's icon everywhere it appears (Settings rows, Try's buttons, stats).
     var symbol: String {
         switch self {
@@ -9,6 +12,7 @@ extension ShortcutSettings.Action {
         case .dictate: SettingsTab.dictate.symbol
         case .dictateAndCleanUp: "wand.and.sparkles"
         case .actions: SettingsTab.actions.symbol
+        case .show: "inset.filled.rectangle.and.cursorarrow"
         }
     }
 
@@ -19,6 +23,7 @@ extension ShortcutSettings.Action {
         case .dictate: "Dictate"
         case .dictateAndCleanUp: "Clean up with AI"
         case .actions: "Actions"
+        case .show: "Show"
         }
     }
 
@@ -28,6 +33,8 @@ extension ShortcutSettings.Action {
         case .correct: .fix
         case .dictate, .dictateAndCleanUp: .dictate
         case .actions: .actions
+        // Until Show has a tab of its own.
+        case .show: .general
         }
     }
 

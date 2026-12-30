@@ -26,6 +26,16 @@ enum DebugFlags {
     /// been learned and saving nothing; `reset` forgets the typed instruction and the opens counted, once per launch.
     static var wheelTypingCue: String? { string("WheelTypingCue") }
 
+    // MARK: Show
+
+    /// `-DebugShow YES`: Show, its shortcut and its part of the menu, with a rehearsed capture that records nothing.
+    static var show: Bool { bool("DebugShow") }
+    /// `-DebugShowAccess granted|screen|relaunch|microphone|microphone-denied`: Show finds that access whatever the
+    /// system says. Nothing is asked for and nothing changes in the real settings.
+    static var showAccess: String? { string("DebugShowAccess") }
+    /// `-DebugShowFails start|recording|saving`: the rehearsed capture fails there.
+    static var showFails: String? { string("DebugShowFails") }
+
     // MARK: Dictation
 
     /// The model file dictation loads: `-DebugDictationModel <path>`.

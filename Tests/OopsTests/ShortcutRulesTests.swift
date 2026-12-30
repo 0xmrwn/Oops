@@ -59,6 +59,7 @@ import XCTest
         XCTAssertEqual(router.identity(of: .dictate), 2)
         XCTAssertEqual(router.identity(of: .dictateAndCleanUp), 3)
         XCTAssertEqual(router.identity(of: .actions), 4)
+        XCTAssertEqual(router.identity(of: .show), 5)
     }
 
     func testActionsClashesLikeAnyOther() {
