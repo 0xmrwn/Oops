@@ -74,13 +74,30 @@ public actor TranscribeEngine: SpeechEngine {
                            vocabulary: VocabularyDelivery? = nil) throws(SpeechEngineError) -> String {
         guard let modelURL, !shut else { throw .notLoaded }
         defer { releaseWhenIdle() }
-        let model = try reopen(modelURL)
-        // The session runs only with no stream open; the stream ended here feeds nothing more.
+        return try readyToRun(modelURL).run(samples, language: language, vocabulary: vocabulary)
+    }
+
+    // Async for the same reason as `startStream`: the protocol's default would win, and it has no times.
+    public func transcribeTimed(_ samples: [Float], language: String? = nil,
+                                vocabulary: VocabularyDelivery? = nil) async throws(SpeechEngineError) -> SpeechTranscription {
+        try runTimed(samples, language: language, vocabulary: vocabulary)
+    }
+
+    func runTimed(_ samples: [Float], language: String?, vocabulary: VocabularyDelivery?) throws(SpeechEngineError) -> SpeechTranscription {
+        guard let modelURL, !shut else { throw .notLoaded }
+        defer { releaseWhenIdle() }
+        let heard = try readyToRun(modelURL).runTimed(samples, language: language, vocabulary: vocabulary)
+        return heard.corrected(for: SpeechWordLag.of(SpeechModelCatalog.model(atPath: modelURL.path)))
+    }
+
+    /// The model with no stream open on its session, which is when it runs; a stream ended here feeds nothing more.
+    private func readyToRun(_ url: URL) throws(SpeechEngineError) -> any LoadedModel {
+        let model = try reopen(url)
         if stream != nil {
             model.resetStream()
             stream = nil
         }
-        return try model.run(samples, language: language, vocabulary: vocabulary)
+        return model
     }
 
     public func unload() {

@@ -32,6 +32,9 @@ under its own terms. The app carries this file, and the licence texts of the cod
   keyboard model switching policy (`Sources/OopsCore/Dictation/Models/KeyboardModelSwitching.swift`) and its tests
   from `src/transcription/keyboard_model_switching.rs`; the input-source observer
   (`Sources/Oops/Dictation/KeyboardInputSources.swift`) from `src/keyboard_input_sources/macos.rs` (v3.4.0).
+  The word-time correction (`Sources/OopsCore/Dictation/Models/SpeechWordLag.swift`) and its tests are ported from
+  its `src/capture_host.rs`, and a walkthrough's narration (`Sources/OopsCore/Show/ShowNarrationAudio.swift`) and its
+  tests follow its `src/capture_host/timeline.rs` (revision c9dc162).
   Model downloads (`Sources/OopsCore/Dictation/Models/ModelDownload*.swift`) and their tests follow
   `download_artifact` in `src/transcription/models.rs` and `src/net/download.rs` (v3.4.0).
   The dot scope voice visualizer (`Sources/OopsCore/Capsule/DotScope*.swift`, `Sources/Oops/Capsule/DotScope/`,
