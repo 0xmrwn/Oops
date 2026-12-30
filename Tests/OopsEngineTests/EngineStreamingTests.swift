@@ -130,17 +130,17 @@ final class EngineStreamingTests: XCTestCase {
         }
     }
 
-    private static func testModel() throws -> String {
+    static func testModel() throws -> String {
         guard let path = ProcessInfo.processInfo.environment["OOPS_TEST_MODEL"], !path.isEmpty else {
             throw XCTSkip("set OOPS_TEST_MODEL to a streaming model")
         }
         return path
     }
 
-    private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
+    static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
 
     /// The fixture is 16 kHz mono already.
-    private static func samples(_ url: URL) throws -> [Float] {
+    static func samples(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
         try file.read(into: buffer)

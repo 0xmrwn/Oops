@@ -51,6 +51,13 @@ extension TranscribeEngine {
         return try transcribe(samples, language: language, vocabulary: vocabulary)
     }
 
+    func finishStreamTimed(_ id: Int, samples: [Float], language: String?,
+                           vocabulary: VocabularyDelivery?) throws(SpeechEngineError) -> SpeechTranscription {
+        cancelStream(id)
+        guard !samples.isEmpty else { return SpeechTranscription(text: "") }
+        return try runTimed(samples, language: language, vocabulary: vocabulary)
+    }
+
     func cancelStream(_ id: Int) {
         guard stream?.id == id else { return }
         model?.resetStream()
