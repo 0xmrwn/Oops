@@ -92,6 +92,18 @@ import Testing
         #expect(!bench.drop.states.contains(.ready))
     }
 
+    @Test func `one that lacks something is ready and says what`() async throws {
+        let bench = ShowBench()
+        try await bench.record()
+        bench.capture.shortfall = .transcript
+        bench.show.toggle()
+        try await until { bench.capture.finishing }
+        bench.capture.finish(nil)
+        try await until { bench.show.take.phase == .ready }
+        #expect(bench.drop.states.last == .partial(.transcript))
+        #expect(bench.drop.states.last?.text(marks: 0) == "Ready, without a transcript")
+    }
+
     @Test func `the last one's late answers leave the next one alone`() async throws {
         let bench = ShowBench()
         try await bench.record()
@@ -325,6 +337,8 @@ import Testing
     private(set) var marked: [Int] = []
     private(set) var ended: (@MainActor (ShowFailure?) -> Void)?
     private var begun: CheckedContinuation<ShowFailure?, Never>?, written: CheckedContinuation<ShowFailure?, Never>?
+    /// What a finished walkthrough lacks.
+    var shortfall: ShowShortfall?
     var starting: Bool { begun != nil }
     var finishing: Bool { written != nil }
 
@@ -336,8 +350,9 @@ import Testing
         if let failure = await withCheckedContinuation({ begun = $0 }) { throw failure }
     }
 
-    func finish() async throws(ShowFailure) {
+    func finish() async throws(ShowFailure) -> ShowShortfall? {
         if let failure = await withCheckedContinuation({ written = $0 }) { throw failure }
+        return shortfall
     }
 
     func mark(_ number: Int) { marked.append(number) }

@@ -54,6 +54,18 @@ final class ShowNarrationAudioTests: XCTestCase {
                                                                     ShowGap(source: .microphone, startMs: 300, endMs: 700)])
     }
 
+    func testAMicrophoneMeantToBeOnThroughoutHasGapsAtEitherEnd() {
+        var audio = ShowNarrationAudio()
+        XCTAssertEqual(audio.gaps(clock: clock, durationMs: 700, isWhole: true), [ShowGap(source: .microphone, startMs: 0, endMs: 700)])
+        XCTAssertEqual(audio.gaps(clock: clock, durationMs: 0, isWhole: true), [])
+        audio.append(voice(100), capturedThrough: .show(600))
+        audio.append(voice(100), capturedThrough: .show(700))
+        XCTAssertEqual(audio.gaps(clock: clock, durationMs: 950, isWhole: true), [ShowGap(source: .microphone, startMs: 0, endMs: 500)])
+        XCTAssertEqual(audio.gaps(clock: clock, durationMs: 2_000, isWhole: true), [ShowGap(source: .microphone, startMs: 0, endMs: 500),
+                                                                                     ShowGap(source: .microphone, startMs: 700, endMs: 2_000)])
+        XCTAssertEqual(audio.gaps(clock: clock, durationMs: 2_000), [])
+    }
+
     func testAClockThatDriftsIsFollowedWithoutTouchingTheAudio() {
         var audio = ShowNarrationAudio()
         // A microphone 1% slow: 100 ms of samples take 101 ms, for 20 s.

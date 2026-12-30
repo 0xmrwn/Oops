@@ -45,8 +45,7 @@ final class ShowMovieWriter: @unchecked Sendable {
         self.url = url; self.clock = clock; self.failed = failed
         voice = ShowVoiceTrack(clock: clock)
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        // The header goes first, so a browser plays the file as it arrives.
-        writer.shouldOptimizeForNetworkUse = true
+        // Not `shouldOptimizeForNetworkUse`: it records into a second file beside this one, and leaves it there.
         video = AVAssetWriterInput(mediaType: .video, outputSettings: Self.settings(movie))
         video.expectsMediaDataInRealTime = true
         video.mediaTimeScale = Self.timescale

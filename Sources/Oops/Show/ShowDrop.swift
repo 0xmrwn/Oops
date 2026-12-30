@@ -9,11 +9,20 @@ enum ShowDropState: Equatable, Sendable {
     case recording
     case finalizing
     case ready
+    /// Ready, without something it should have.
+    case partial(ShowShortfall)
     case cancelled
     case need(ShowNeed)
     /// What was missing was just allowed, at a press that recorded nothing.
     case allowed
     case failed(ShowFailure)
+
+    var isReady: Bool {
+        switch self {
+        case .ready, .partial: true
+        default: false
+        }
+    }
 
     /// The words in the capsule. A recording shows its voice, time and marks instead, after a moment of these.
     func text(marks: Int) -> String {
@@ -26,6 +35,9 @@ enum ShowDropState: Equatable, Sendable {
             default: "Preparing \(marks) marks"
             }
         case .ready: "Walkthrough ready"
+        case .partial(.transcript): "Ready, without a transcript"
+        case .partial(.voice): "Ready, some voice is missing"
+        case .partial(.pictures): "Ready, some pictures are missing"
         case .cancelled: "Discarded"
         case .need(let need): need.text
         case .allowed: "Ready, press again"
@@ -186,7 +198,7 @@ extension ShowFailure {
         switch model.state {
         case .starting, .recording, .finalizing: panel.cancelTimedHide()
         case .cancelled: panel.hide(after: 0.9)
-        case .ready, .allowed: panel.hide(after: ResultTiming.seconds)
+        case .ready, .partial, .allowed: panel.hide(after: ResultTiming.seconds)
         case .need: panel.hide(after: 12)
         case .failed: panel.hide(after: model.action == nil ? ResultTiming.seconds : 8)
         }

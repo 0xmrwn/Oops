@@ -5,7 +5,7 @@ import OopsCore
 import Testing
 
 /// A mark's pictures, from drawn displays: which one is taken, and what can still be read in it.
-struct ShowStillsTests {
+@Suite(.oneRecordingAtATime) struct ShowStillsTests {
     private static let colours: [(red: UInt8, green: UInt8, blue: UInt8)] = [(20, 20, 200), (200, 20, 20)]
     private let folder = FileManager.default.temporaryDirectory.appending(path: "show-\(UUID().uuidString)")
     private let origin = CaptureInstant(nanoseconds: 40_000_000_000)
@@ -38,6 +38,17 @@ struct ShowStillsTests {
             let clean = try bitmap(#require(frame.cleanFile))
             #expect(try #require(clean.colorAt(x: 10, y: 10)).blueComponent > 0.6)
         }
+    }
+
+    @Test func `a mark keeps its picture when the close-up can't be written`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stills = try stills(display(640, 400))
+        try Data().write(to: folder.appending(path: "details"))
+        stills.shown(try picture(640, 400, Self.colours[0]), at: at(0))
+        stills.mark(ShowMark(number: 1, atMs: 300, position: ShowPoint(x: 0.5, y: 0.5)), at: at(300))
+        let frame = try #require(await stills.finish().first)
+        #expect(frame.file.rawValue == "frames/mark-1.jpg" && frame.cleanFile != nil && frame.detail == nil)
+        #expect(FileManager.default.fileExists(atPath: frame.file.url(in: folder).path))
     }
 
     @Test func `a one-pixel cable on a 4K display is whole in the detail, inside the pin's ring`() async throws {

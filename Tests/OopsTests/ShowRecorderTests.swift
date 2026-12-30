@@ -5,7 +5,7 @@ import Synchronization
 import Testing
 
 /// The recorder itself, with a drawn display and a generated voice: what it keeps, and what is left when it can't.
-@MainActor struct ShowRecorderTests {
+@Suite(.oneRecordingAtATime) @MainActor struct ShowRecorderTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "show-\(UUID().uuidString)")
     private let screen = FakeScreen(), voice = FakeVoice()
     private let target = ShowTarget(id: 1, name: "Display", display: ShowDisplay(
@@ -67,7 +67,7 @@ import Testing
         let recording = try #require(recorder.recording)
         #expect(recording.frames.count == 40)
         let released = try #require(voice.closedAt)
-        let last = try #require(FileManager.default.attributesOfItem(atPath: folder.appending(path: "frames/mark-40-detail.png").path)[.creationDate] as? Date)
+        let last = try #require(FileManager.default.attributesOfItem(atPath: folder.appending(path: "details/mark-40.png").path)[.creationDate] as? Date)
         #expect(released < last)
     }
 
@@ -166,7 +166,7 @@ import Testing
 }
 
 /// A display that shows a new grey every 40 ms.
-private final class FakeScreen: ShowScreenSource {
+final class FakeScreen: ShowScreenSource {
     private struct State { var refuses = false, isBlank = false, leavesAtOnce = false, starts = 0; var task: Task<Void, Never>?; var stopped: (@Sendable () -> Void)? }
     private let state = Mutex(State())
     var refuses: Bool { get { state.withLock { $0.refuses } } set { state.withLock { $0.refuses = newValue } } }
@@ -213,7 +213,7 @@ private final class FakeScreen: ShowScreenSource {
 }
 
 /// A microphone that hears a steady tone at 48 kHz.
-private final class FakeVoice: DictationAudioSource {
+final class FakeVoice: DictationAudioSource {
     private struct State { var refuses = false, opens = 0; var closedAt: Date?; var player: Player? }
     private final class Player: Sendable { let stopped = Atomic(false), lost = Atomic(false); let done = DispatchSemaphore(value: 0) }
     private let state = Mutex(State())
@@ -233,10 +233,17 @@ private final class FakeVoice: DictationAudioSource {
         }
         Thread.detachNewThread {
             defer { player.done.signal() }
-            while !player.stopped.load(ordering: .acquiring) {
+            // As a device does, it keeps its own pace: a machine too busy to wake it gets its blocks late, not fewer.
+            var through = CaptureInstant.now() + .milliseconds(10), isStopped = false
+            while !isStopped {
                 Thread.sleep(forTimeInterval: 0.01)
+                isStopped = player.stopped.load(ordering: .acquiring)
                 if player.lost.load(ordering: .acquiring) { return ring.end() }
-                _ = ring.write(frames: 480, capturedThrough: .now()) { 0.5 * sin(Float($0) * 2 * .pi / 48) }
+                let now = CaptureInstant.now()
+                while through <= now {
+                    _ = ring.write(frames: 480, capturedThrough: through) { 0.5 * sin(Float($0) * 2 * .pi / 48) }
+                    through += .milliseconds(10)
+                }
             }
         }
         return 48_000

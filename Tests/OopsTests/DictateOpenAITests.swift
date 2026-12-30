@@ -59,6 +59,15 @@ import Testing
         #expect(store.dictateOption(local)?.name == "GPT-Live-Transcribe")
     }
 
+    @Test func `a walkthrough's voice stays on this Mac even where Dictate uses OpenAI`() async throws {
+        let (store, local) = try await make(key: "test-key")
+        store.chooseDictateModel(try #require(store.openAIDictateReference))
+        #expect(store.dictationHostedEngine(local) != nil)
+        let model = try #require(store.narrationModel(local, override: nil, entries: []))
+        #expect(model.file == FakeModelStore.url(parakeet.artifact.fileName) && model.vocabulary == nil)
+        #expect(store.narrationModel(LocalModels(store: FakeModelStore(installed: [])), override: nil, entries: []) == nil)
+    }
+
     @Test func `removing the key falls back to the first local model`() async throws {
         let (store, local) = try await make(key: "test-key")
         store.chooseDictateModel(try #require(store.openAIDictateReference))

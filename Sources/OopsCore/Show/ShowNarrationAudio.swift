@@ -12,6 +12,8 @@ public struct ShowNarrationAudio: Equatable, Sendable {
     static let jitter: Duration = .milliseconds(20)
     /// From here on, missing audio is a gap rather than a clock to catch up with.
     static let shortestGap: Duration = .milliseconds(100)
+    /// How much can be missing at either end of a walkthrough without anything having gone wrong.
+    static let longestLatency: Duration = .milliseconds(300)
     /// The most silence that stands for a gap: enough for the model to hear a pause, and for its times on either side
     /// to stay on their own side.
     static let longestSilence: Duration = .seconds(10)
@@ -64,10 +66,21 @@ public struct ShowNarrationAudio: Equatable, Sendable {
         anchors.last { $0.sample <= sample }.map { $0.capturedAt + durationForFrames(sample - $0.sample, sampleRate: DictationCapture.sampleRate) }
     }
 
-    /// The stretches of the walkthrough that were lost between two blocks. One before the first block or after the last
-    /// is for the recorder to tell: only it knows whether the microphone was meant to be on.
-    public func gaps(clock: ShowClock, durationMs: Int) -> [ShowGap] {
-        lost.compactMap { from, through in
+    /// The stretches of the walkthrough that were lost between two blocks. `isWhole` when the microphone was meant to be on
+    /// from start to end, which only the recorder knows: then what is missing before the first block or after the last
+    /// was lost too.
+    public func gaps(clock: ShowClock, durationMs: Int, isWhole: Bool = false) -> [ShowGap] {
+        var lost = lost
+        if isWhole {
+            let start = clock.origin, end = start + .milliseconds(durationMs)
+            guard let first = instant(ofSample: 0), let last = instant(ofSample: samples.count) else {
+                return durationMs > 0 ? [ShowGap(source: .microphone, startMs: 0, endMs: durationMs)] : []
+            }
+            // Devices take a moment to start and to hand over their last block.
+            if first.duration(since: start) >= Self.longestLatency { lost.insert((start, first), at: 0) }
+            if end.duration(since: last) >= Self.longestLatency { lost.append((last, end)) }
+        }
+        return lost.compactMap { from, through in
             guard let endMs = clock.milliseconds(at: through) else { return nil }
             let startMs = clock.milliseconds(at: from) ?? 0
             return startMs < min(endMs, durationMs) ? ShowGap(source: .microphone, startMs: startMs, endMs: min(endMs, durationMs)) : nil

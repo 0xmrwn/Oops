@@ -6,7 +6,7 @@ import Synchronization
 
 /// Records one walkthrough into a folder of its own that only this person can read: the display and the voice in one
 /// movie, on one clock that starts at the first picture.
-@MainActor final class ShowRecorder: ShowCapture {
+@MainActor final class ShowRecorder {
     /// What a finished walkthrough left.
     struct Recording {
         let file: URL
@@ -16,6 +16,9 @@ import Synchronization
         let marks: [ShowMark]
         let frames: [ShowFrame]
         let pointer: [ShowPointerSample]
+        let narration: ShowNarrationAudio
+        /// Where voice is missing.
+        let gaps: [ShowGap]
     }
 
     private static let log = Logger(subsystem: "dev.0xmrwn.oops", category: "Show")
@@ -112,9 +115,10 @@ import Synchronization
         let frames = await stills?.finish(durationMs: durationMs) ?? []
         let movie = try await writer.finish(at: end)
         guard !isCancelled else { return }
-        intake.close()
+        let narration = intake.close()
         recording = Recording(file: file, clock: clock, durationMs: durationMs, movie: movie, marks: marks, frames: frames,
-                              pointer: positions.filter { $0.atMs <= durationMs })
+                              pointer: positions.filter { $0.atMs <= durationMs }, narration: narration,
+                              gaps: narration.gaps(clock: clock, durationMs: durationMs, isWhole: true))
         Self.log.notice("recorded ms=\(durationMs, privacy: .public) frames=\(movie.frames, privacy: .public) dropped=\(movie.dropped, privacy: .public)")
     }
 
@@ -149,6 +153,8 @@ final class ShowIntake: Sendable {
         var newestAt: CaptureInstant?
         var firstAt: CaptureInstant?
         var voice: [(block: [Float], through: CaptureInstant)] = []
+        /// All of it, for the transcript.
+        var narration = ShowNarrationAudio()
     }
 
     private let state = Mutex(State())
@@ -166,6 +172,7 @@ final class ShowIntake: Sendable {
     func heard(_ block: [Float], through: CaptureInstant) {
         state.withLock { state in
             guard !state.isClosed else { return }
+            state.narration.append(block, capturedThrough: through)
             if let writer = state.writer { writer.append(block, capturedThrough: through) } else { state.voice.append((block, through)) }
         }
     }
@@ -193,5 +200,12 @@ final class ShowIntake: Sendable {
         }
     }
 
-    func close() { state.withLock { $0 = State(); $0.isClosed = true } }
+    /// Takes nothing more, and lets go of the voice heard so far.
+    @discardableResult func close() -> ShowNarrationAudio {
+        state.withLock { state in
+            let narration = state.narration
+            state = State(); state.isClosed = true
+            return narration
+        }
+    }
 }
