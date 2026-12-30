@@ -4,7 +4,7 @@ import OopsCore
 import Testing
 
 /// The MP4 itself, from drawn frames and generated sound: no display, no microphone.
-struct ShowMovieWriterTests {
+@Suite(.oneRecordingAtATime) struct ShowMovieWriterTests {
     private let origin = CaptureInstant(nanoseconds: 90_000_000_000)
     private func at(_ milliseconds: Int) -> CaptureInstant { origin + .milliseconds(milliseconds) }
 
