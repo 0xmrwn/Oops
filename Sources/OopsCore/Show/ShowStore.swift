@@ -98,6 +98,9 @@ public final class ShowStore: Sendable {
         let folder = try ShowDirectory(root)
         for name in [Self.staging, Self.trash] { try folder.makeDirectory(name) }
         guard let staging = try folder.directory(Self.staging) else { throw ShowStoreError.unsafeFile }
+        // Between being made and being held, a new folder looks like one a crash left: no cleanup removes any until this ends.
+        guard try staging.lock(.shared, patience: patience) else { throw ShowStoreError.inUse }
+        defer { staging.unlock() }
         guard try folder.info(id) == nil, try staging.info(id) == nil else { throw ShowStoreError.alreadyExists }
         try staging.makeDirectory(id)
         return ShowDraft(id: id, store: self, directory: try Self.hold(id, in: staging, .exclusive, patience: patience))
