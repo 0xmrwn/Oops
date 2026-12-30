@@ -57,6 +57,17 @@ import Testing
         #expect(!owner.panel.panel.ignoresMouseEvents)
     }
 
+    @Test func `clicks go through the capsule until it has left`() async throws {
+        let (owner, show) = drop()
+        #expect(show.claim(busy: { false }))
+        show.show(.ready, action: nil, on: nil)
+        owner.panel.hide()
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(owner.panel.panel.ignoresMouseEvents, "it is still leaving")
+        for _ in 0..<100 where owner.panel.panel.isVisible { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!owner.panel.panel.isVisible && !owner.panel.panel.ignoresMouseEvents)
+    }
+
     @Test func `the capsule clears under the pointer, comes back after it and looks at it`() {
         let (owner, show) = drop()
         defer { owner.panel.hide() }
