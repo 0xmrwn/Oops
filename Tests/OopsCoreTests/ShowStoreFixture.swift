@@ -15,8 +15,8 @@ final class ShowStoreFixture: Sendable {
 
     static let hour = 3_600_000, day = 24 * hour
     static let videoBytes = 200_000, audioBytes = 50_000
-    /// When the tests' walkthroughs are recorded, give or take: 1 January 2027.
-    static let start = 1_798_761_600_000
+    /// When the tests' walkthroughs are recorded, give or take: now, because the folders they make are dated by the system.
+    static let start = ShowStore.now() / 1_000 * 1_000
 
     /// Holds `Show`, the store, and `outside`, which nothing may touch.
     let base: URL
