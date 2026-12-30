@@ -95,6 +95,7 @@ struct ShowCleanUpTests {
     @Test func `the limit takes videos first and then the oldest walkthroughs`() throws {
         try Fixture.run { fixture in
             for (hours, id) in ["a", "b", "c", "d"].enumerated() { try fixture.add(id, hours: hours) }
+            fixture.now.value += 4 * Fixture.hour
             try fixture.store.keep("a")
             let whole = try #require(try fixture.store.sessions().last?.bytes), media = Fixture.videoBytes + Fixture.audioBytes
             // Kept walkthroughs don't count: b, c and d are over by one byte, so b's video goes.
@@ -117,14 +118,20 @@ struct ShowCleanUpTests {
     @Test func `a walkthrough in use isn't replaced by a newer one`() throws {
         try Fixture.run { fixture in
             for (hours, id) in ["a", "b", "c"].enumerated() { try fixture.add(id, hours: hours) }
+            fixture.now.value += 4 * Fixture.hour
             let whole = try fixture.bytesOnDisk() / 3, claim = try fixture.store.claim("a")
             fixture.store.retention.maxBytes = 2 * whole
             var cleanup = try fixture.store.cleanUp()
             #expect(cleanup.expired.isEmpty && cleanup.removed.isEmpty && cleanup.overLimitBytes >= whole - 2)
             #expect(fixture.exists("b/recording.mp4"))
+            // Nor once its video is due, which is found out earlier.
+            fixture.now.value = Fixture.start + Fixture.day
+            cleanup = try fixture.store.cleanUp()
+            #expect(cleanup == ShowCleanup(overLimitBytes: cleanup.overLimitBytes) && fixture.exists("b/recording.mp4"))
             claim.release()
             cleanup = try fixture.store.cleanUp()
-            #expect(cleanup.expired == ["a", "b"] || cleanup.expired == ["a"])
+            // Its video isn't quite enough, and the next video goes before any whole walkthrough.
+            #expect(cleanup.expired == ["a", "b"] && cleanup.removed.isEmpty)
             #expect(cleanup.overLimitBytes == 0)
         }
     }
@@ -136,6 +143,7 @@ struct ShowCleanUpTests {
             #expect(try fixture.store.cleanUp(needing: 10).shortfallBytes == 6, "before anything was recorded")
 
             for (hours, id) in ["a", "b", "c", "d"].enumerated() { try fixture.add(id, hours: hours) }
+            fixture.now.value += 4 * Fixture.hour
             try fixture.store.keep("a")
             let claim = try fixture.store.claim("b")
             fixture.freeSpace.value = 1_000
@@ -158,6 +166,40 @@ struct ShowCleanUpTests {
             fixture.onDocuments.value = { throw POSIXError(.ENOSPC) }
             #expect(try fixture.store.cleanUp().expired == ["one"])
             #expect(try fixture.isTruthful("one") && !fixture.exists("one/recording.mp4"))
+
+            // Still full with the video gone: it is empty, and the next cleanup says so. A deletion needs no room either.
+            try fixture.add("two", hours: 24)
+            fixture.now.value += Fixture.day
+            fixture.onDocuments.value = {
+                fixture.onDocuments.value = { throw POSIXError(.ENOSPC) }
+                throw POSIXError(.ENOSPC)
+            }
+            let cleanup = try fixture.store.cleanUp()
+            #expect(cleanup.failures == 1 && cleanup.reclaimedBytes == Fixture.videoBytes + Fixture.audioBytes)
+            #expect(try fixture.store.cleanUp().expired == ["two"])
+            #expect(try fixture.isTruthful("two") && !fixture.exists("two/recording.mp4") && fixture.exists(".trash"))
+        }
+    }
+
+    @Test func `a walkthrough from the future expires from the day it is seen`() throws {
+        try Fixture.run { fixture in
+            try fixture.add("misdated", hours: 24 * 3_650)
+            try fixture.setModified("misdated", hours: 24 * 3_650)
+            fixture.now.value += Fixture.hour
+            #expect(try fixture.store.cleanUp() == ShowCleanup())
+            try fixture.add("latest", hours: 2)
+            fixture.now.value += 2 * Fixture.hour
+            fixture.store.retention.maxBytes = .min
+            #expect(try fixture.store.cleanUp().removed == ["misdated"], "the real latest one stays")
+
+            fixture.store.retention.maxBytes = .max
+            try fixture.add("again", hours: 24 * 3_650)
+            try fixture.setModified("again", hours: 24 * 3_650)
+            try fixture.store.cleanUp()
+            fixture.now.value += Fixture.day - 1
+            #expect(try !fixture.store.cleanUp().expired.contains("again"))
+            fixture.now.value += 1
+            #expect(try fixture.store.cleanUp().expired == ["again"])
         }
     }
 }

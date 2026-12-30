@@ -77,7 +77,7 @@ struct ShowStoreCrashTests {
             try Data(count: 700).write(to: fixture.root.appending(path: ".trash/x/frames/a.jpg"))
             try FileManager.default.createSymbolicLink(at: fixture.root.appending(path: ".trash/link"), withDestinationURL: fixture.outside)
             #expect(try fixture.store.cleanUp() == ShowCleanup(reclaimedBytes: 700))
-            #expect(!fixture.exists(".trash"))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.root.appending(path: ".trash").path).isEmpty)
         }
     }
 
@@ -104,6 +104,7 @@ struct ShowStoreCrashTests {
     @Test func `keeping a walkthrough counts even once a cleanup has chosen it`() throws {
         try Fixture.run { fixture in
             for (hours, id) in ["a", "b", "c", "d"].enumerated() { try fixture.add(id, hours: hours) }
+            fixture.now.value += 4 * Fixture.hour
             // b has no video left, so making room starts with a's and c's, and takes a and b whole after that.
             for path in ["recording.mp4", "audio.wav.partial"] { try FileManager.default.removeItem(at: fixture.root.appending(path: "b/\(path)")) }
             try fixture.store.cleanUp()
@@ -135,6 +136,7 @@ struct ShowStoreCrashTests {
     /// everything gone. Nothing that was kept or held is lost, and nothing that is left says something false.
     @Test func `work at the same time never costs a kept or held walkthrough`() async throws {
         let fixture = try Fixture(ShowRetention(mediaMs: .max, packageMs: .max, maxBytes: 0), patience: .seconds(60)), other = fixture.relaunched()
+        fixture.now.value += 10 * Fixture.hour
         let exports = fixture.base.appending(path: "exports")
         try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: false)
         let kept = Fixture.Box<Set<String>>([])
@@ -178,6 +180,28 @@ struct ShowStoreCrashTests {
         for copy in try FileManager.default.contentsOfDirectory(at: exports, includingPropertiesForKeys: nil) {
             #expect(try ShowSession(json: Data(contentsOf: copy.appending(path: "timeline.json"))).missingFiles(in: copy).isEmpty)
         }
+    }
+
+    @Test func `deleting and looking during a cleanup miss nothing`() async throws {
+        let fixture = try Fixture(patience: .seconds(60)), other = fixture.relaunched()
+        let cut = try fixture.store.begin(id: "cut").folder
+        try Data(count: 10).write(to: cut.appending(path: "recording.mp4"))
+        try fixture.setModified(".staging/cut", hours: 0)
+        let whole = try fixture.store.delete(fixture.add("w").lastPathComponent)
+        let cleaner = Task.detached { () async throws in
+            while !Task.isCancelled {
+                #expect(try other.cleanUp().failures == 0)
+                await Task.yield()
+            }
+        }
+        for _ in 0..<40 {
+            #expect(try fixture.store.interrupted() == ["cut"])
+            try fixture.add("w")
+            #expect(try fixture.ids() == ["w"])
+            #expect(try fixture.store.delete("w") == whole)
+        }
+        cleaner.cancel()
+        try await cleaner.value
     }
 
     @Test func `the sweep cleans up at launch and while it lives`() async throws {

@@ -31,7 +31,7 @@ public struct ShowStoredSession: Equatable, Identifiable, Sendable {
 /// The recorded walkthroughs, one owner-only folder each, apart from everything Dictate keeps. Inside `root`:
 ///
 ///     .staging/<id>/   being recorded or written, or left so by a crash
-///     .trash/          on its way out
+///     .trash/          on its way out; always there, since a full disk has no room for a new folder
 ///     <id>/            a finished walkthrough: it appears whole, by a rename, and leaves the same way
 ///     <id>/.keep       there while the walkthrough is kept
 ///
@@ -60,7 +60,11 @@ public final class ShowStore: Sendable {
     public init(root: URL, retention: ShowRetention = ShowRetention(), patience: Duration = .milliseconds(500), clock: @escaping @Sendable () -> Int = ShowStore.now,
                 freeSpace: @escaping @Sendable (URL) -> Int? = ShowStore.freeSpace,
                 documents: @escaping @Sendable (ShowSession) throws -> [ShowPath: Data]) {
-        self.root = root; self.patience = patience; self.clock = clock; self.freeSpace = freeSpace; self.documents = documents
+        // Without the slash a folder's URL can end with: it would have a link in the store's place followed.
+        var path = root.path(percentEncoded: false)
+        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        self.root = URL(filePath: path, directoryHint: .notDirectory)
+        self.patience = patience; self.clock = clock; self.freeSpace = freeSpace; self.documents = documents
         policy = Mutex(retention)
     }
 
@@ -69,6 +73,9 @@ public final class ShowStore: Sendable {
 
     /// What the system can make available to something the person asked for.
     public static func freeSpace(at url: URL) -> Int? {
+        // A URL remembers what it was asked before.
+        var url = url
+        url.removeAllCachedResourceValues()
         let bytes = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
         return bytes.map { Int(clamping: $0) }
     }
@@ -86,7 +93,7 @@ public final class ShowStore: Sendable {
         guard ShowPath.isSafeName(id) else { throw ShowStoreError.unsafeFile }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let folder = try ShowDirectory(root)
-        try folder.makeDirectory(Self.staging)
+        for name in [Self.staging, Self.trash] { try folder.makeDirectory(name) }
         guard let staging = try folder.directory(Self.staging) else { throw ShowStoreError.unsafeFile }
         guard try folder.info(id) == nil, try staging.info(id) == nil else { throw ShowStoreError.alreadyExists }
         try staging.makeDirectory(id)
@@ -99,7 +106,8 @@ public final class ShowStore: Sendable {
         guard let staging = try open()?.directory(Self.staging) else { return [] }
         return try staging.names().filter { name in
             guard ShowPath.isSafeName(name), let draft = try staging.directory(name) else { return false }
-            return try draft.lock(.exclusive, patience: .zero)
+            // Long enough for a cleanup that is only looking at it.
+            return try draft.lock(.shared, patience: .milliseconds(50))
         }
     }
 
@@ -192,8 +200,8 @@ public final class ShowStore: Sendable {
         return held
     }
 
-    /// Takes the folder `name`, which the caller holds alone, out of sight in one step, then deletes it. What a crash or an
-    /// error leaves of it goes with the next cleanup.
+    /// Takes the folder `name`, which the caller holds alone until this returns, out of sight in one step, then deletes it.
+    /// What a crash or an error leaves of it goes with the next cleanup.
     func discard(_ name: String, from folder: ShowDirectory, reclaimed: inout Int) throws {
         guard let root = try open() else { return }
         try root.makeDirectory(Self.trash)

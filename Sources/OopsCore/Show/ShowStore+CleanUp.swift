@@ -35,7 +35,7 @@ struct ShowCleanupPass {
         let recordedMs: Int
         var bytes: Int
         var hasMedia: Bool
-        /// The media is due whatever its age: a cleanup stopped halfway through it, or its file is already gone.
+        /// The media is due whatever its age: a cleanup stopped halfway through it, or its file is already gone or empty.
         var isHalfExpired = false
         var isInUse = false
     }
@@ -55,12 +55,12 @@ struct ShowCleanupPass {
 
     mutating func run() -> ShowCleanup {
         let needed = needed
-        attempt { try $0.folder.remove(ShowStore.trash, reclaimed: &$0.result.reclaimedBytes) }
+        attempt { try $0.emptyTrash() }
         attempt { try $0.recover() }
         attempt { try $0.scan() }
         expire()
         makeRoom()
-        result.overLimitBytes = max(0, automaticBytes - retention.maxBytes)
+        result.overLimitBytes = max(0, automaticBytes - limit)
         result.shortfallBytes = max(0, needed - result.reclaimedBytes)
         return result
     }
@@ -70,6 +70,18 @@ struct ShowCleanupPass {
         do { try step(&self); return true } catch {
             result.failures += 1
             return false
+        }
+    }
+
+    /// What deletions left behind. One that is under way holds its folder and finishes by itself.
+    private mutating func emptyTrash() throws {
+        guard let trash = try folder.directory(ShowStore.trash) else { return }
+        for name in try trash.names() {
+            attempt { pass in
+                let discarded = try trash.directory(name)
+                guard try discarded?.lock(.exclusive, patience: .zero) != false else { return }
+                try withExtendedLifetime(discarded) { try trash.remove(name, reclaimed: &pass.result.reclaimedBytes) }
+            }
         }
     }
 
@@ -97,13 +109,13 @@ struct ShowCleanupPass {
                 do {
                     let session = try directory.session(named: name), media = session.media(among: files.map(\.path))
                     let recording = session.artifacts.first { $0.kind == .recording }
-                    let isGone = recording?.file.map { file in !files.contains { $0.path == file.rawValue } } ?? false
-                    pass.items.append(Item(name: name, isFinished: true, recordedMs: session.startedAtMs, bytes: bytes, hasMedia: !media.isEmpty,
+                    let isGone = recording?.file.map { file in !files.contains { $0.path == file.rawValue && $0.bytes > 0 } } ?? false
+                    pass.items.append(Item(name: name, isFinished: true, recordedMs: try pass.date(session, directory), bytes: bytes, hasMedia: !media.isEmpty,
                                            isHalfExpired: isGone || (recording?.status == .expired && !media.isEmpty)))
                 } catch where error is ShowFormatError || error as? ShowStoreError == .wrongSession {
                     // Another version's, or damaged: nothing in it can be updated, so it goes whole or not at all.
                     guard let info = try pass.folder.info(name) else { return }
-                    pass.items.append(Item(name: name, isFinished: true, recordedMs: info.modifiedMs, bytes: bytes, hasMedia: false))
+                    pass.items.append(Item(name: name, isFinished: true, recordedMs: min(info.modifiedMs, pass.now), bytes: bytes, hasMedia: false))
                 }
             }
         }
@@ -111,7 +123,7 @@ struct ShowCleanupPass {
             for name in try staging.names() where ShowPath.isSafeName(name) {
                 attempt { pass in
                     guard let info = try staging.info(name), let draft = try staging.directory(name) else { return }
-                    pass.items.append(Item(name: name, isFinished: false, recordedMs: info.modifiedMs,
+                    pass.items.append(Item(name: name, isFinished: false, recordedMs: min(info.modifiedMs, pass.now),
                                            bytes: try draft.files().reduce(0) { $0 + $1.bytes }, hasMedia: true))
                 }
             }
@@ -119,16 +131,25 @@ struct ShowCleanupPass {
         items.sort { ($0.recordedMs, $0.name) < ($1.recordedMs, $1.name) }
     }
 
+    /// When a walkthrough was recorded. The clock can have been wrong then: one from the future would stay until that day,
+    /// so it counts from the first cleanup that saw it, which its folder's date remembers.
+    private func date(_ session: ShowSession, _ directory: ShowDirectory) throws -> Int {
+        if session.startedAtMs <= now { return max(0, session.startedAtMs) }
+        if let modified = try directory.info(".")?.modifiedMs, modified <= now { return modified }
+        try directory.setModified(ms: now)
+        return now
+    }
+
     /// What the limit is about: everything but the kept walkthroughs.
     private var automaticBytes: Int { items.reduce(0) { $0 + $1.bytes } }
+    private var limit: Int { max(0, retention.maxBytes) }
 
     // MARK: Removing
 
     private mutating func expire() {
         for index in items.indices {
             let item = items[index]
-            // Dates come from files, so they can be anything; one in the future counts as now.
-            let age = max(0, now - min(max(0, item.recordedMs), now))
+            let age = now - item.recordedMs
             if age >= (item.isFinished ? retention.packageMs : retention.mediaMs) {
                 remove(index)
             } else if item.isFinished, item.isHalfExpired || (item.hasMedia && age >= retention.mediaMs) {
@@ -141,7 +162,8 @@ struct ShowCleanupPass {
         // The latest walkthrough is the one just copied somewhere, so a limit too small for it doesn't take it at once;
         // the latest interrupted recording may be about to be resumed.
         let latest = [true, false].compactMap { finished in items.last { $0.isFinished == finished && $0.bytes > 0 }?.name }
-        var over = automaticBytes - retention.maxBytes
+        // One in use goes once it is let go. A newer one doesn't go in its place for the limit's sake.
+        var over = automaticBytes - limit - items.reduce(0) { $0 + ($1.isInUse && $1.isFinished ? $1.bytes : 0) }
         needed = max(0, needed - result.reclaimedBytes)
         for mediaOnly in [true, false] {
             for index in items.indices where (over > 0 || needed > 0) && !latest.contains(items[index].name) {
@@ -151,7 +173,6 @@ struct ShowCleanupPass {
                 if mediaOnly, item.isFinished { expireMedia(index) } else { remove(index) }
                 needed -= result.reclaimedBytes - reclaimed
                 over -= item.bytes - items[index].bytes
-                // Its turn comes once it is let go. A newer one doesn't go in its place for the limit's sake.
                 if items[index].isInUse, item.isFinished { over -= item.bytes }
             }
         }
@@ -163,7 +184,7 @@ struct ShowCleanupPass {
             guard let parent = item.isFinished ? pass.folder : try pass.folder.directory(ShowStore.staging) else { return }
             guard let held = try pass.hold(item.name, in: parent) else { pass.items[index].isInUse = true; return }
             if item.isFinished, try held.isKept { pass.noteKept(index); return }
-            try pass.store.discard(item.name, from: parent, reclaimed: &pass.result.reclaimedBytes)
+            try withExtendedLifetime(held) { try pass.store.discard(item.name, from: parent, reclaimed: &pass.result.reclaimedBytes) }
             pass.items[index].bytes = 0
             pass.result.removed.append(item.name)
         }
@@ -191,11 +212,13 @@ struct ShowCleanupPass {
             }
             func erase() throws { for path in media { try held.remove(path, reclaimed: &pass.result.reclaimedBytes) } }
             defer { pass.items[index].bytes -= pass.result.reclaimedBytes - before }
-            do { try update(); try erase() } catch let error as POSIXError where [.ENOSPC, .EDQUOT].contains(error.code) {
-                // The disk is too full to say so first, and the video is what fills it.
-                try erase()
+            do { try update() } catch let error as POSIXError where [.ENOSPC, .EDQUOT].contains(error.code) {
+                // The disk is too full to say so first, and the video is what fills it. Its empty file stays until it is
+                // said, so that the next cleanup knows if this one can't.
+                for path in media { try held.empty(path, reclaimed: &pass.result.reclaimedBytes) }
                 try update()
             }
+            try erase()
             pass.items[index].hasMedia = false
             pass.result.expired.append(item.name)
         }

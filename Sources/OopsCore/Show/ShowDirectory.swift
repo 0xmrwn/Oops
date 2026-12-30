@@ -14,7 +14,8 @@ final class ShowDirectory: Sendable {
         self.descriptor = descriptor
     }
 
-    /// Links on the way to `url` are the system's business (`/tmp` is one); `url` itself can't be one.
+    /// Links on the way to `url` are the system's business (`/tmp` is one). `url` itself can't be one, unless it ends with
+    /// a slash, which asks for what it leads to.
     convenience init(_ url: URL) throws {
         try self.init(descriptor: open(url.path(percentEncoded: false), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC))
     }
@@ -64,6 +65,8 @@ final class ShowDirectory: Sendable {
     func names() throws -> [String] {
         // Another descriptor, since reading moves its position and closing the stream closes it.
         let copy = openat(descriptor, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        // Deleted while it was held: nothing is in it.
+        if copy < 0, errno == ENOENT { return [] }
         guard copy >= 0 else { throw Self.error() }
         guard let stream = fdopendir(copy) else {
             let error = Self.error()
@@ -136,7 +139,16 @@ final class ShowDirectory: Sendable {
     func copy(_ source: FileHandle, to path: String) throws {
         guard let (folder, name) = try locate(path, creating: true) else { throw ShowStoreError.unsafeFile }
         try folder.create(name, exclusive: true) { file in
-            while let part = try source.read(upToCount: 1 << 20), !part.isEmpty { try file.write(part) }
+            // Not `FileHandle.read`, whose buffers would pile up for the length of a video.
+            let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 1 << 20, alignment: 1)
+            defer { buffer.deallocate() }
+            while true {
+                let count = read(source.fileDescriptor, buffer.baseAddress, buffer.count)
+                if count < 0, errno == EINTR { continue }
+                guard count >= 0 else { throw Self.error() }
+                if count == 0 { return }
+                try file.write(UnsafeRawBufferPointer(rebasing: buffer[..<count]))
+            }
         }
     }
 
@@ -144,22 +156,20 @@ final class ShowDirectory: Sendable {
     func write(_ data: Data, to path: String) throws {
         guard let (folder, name) = try locate(path) else { throw ShowStoreError.unsafeFile }
         let temporary = ".writing"
-        try folder.create(temporary, exclusive: false) { try $0.write(data) }
+        try folder.create(temporary, exclusive: false) { file in try data.withUnsafeBytes { try file.write($0) } }
         try folder.move(temporary, to: folder, as: name)
     }
 
     private struct NewFile {
         let descriptor: Int32
         /// By hand, because `FileHandle` reports a full disk as something other than `ENOSPC`.
-        func write(_ data: Data) throws {
-            try data.withUnsafeBytes { bytes in
-                var done = 0
-                while done < bytes.count {
-                    let count = Foundation.write(descriptor, bytes.baseAddress! + done, bytes.count - done)
-                    if count < 0, errno == EINTR { continue }
-                    guard count > 0 else { throw ShowDirectory.error() }
-                    done += count
-                }
+        func write(_ bytes: UnsafeRawBufferPointer) throws {
+            var done = 0
+            while done < bytes.count {
+                let count = Foundation.write(descriptor, bytes.baseAddress! + done, bytes.count - done)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { throw ShowDirectory.error() }
+                done += count
             }
         }
     }
@@ -190,10 +200,30 @@ final class ShowDirectory: Sendable {
         }
     }
 
+    func setModified(ms: Int) throws {
+        var times = [timespec(tv_sec: ms / 1_000, tv_nsec: ms % 1_000 * 1_000_000), timespec(tv_sec: ms / 1_000, tv_nsec: ms % 1_000 * 1_000_000)]
+        guard futimens(descriptor, &times) == 0 else { throw Self.error() }
+    }
+
     // MARK: Moving and removing
 
     func move(_ name: String, to folder: ShowDirectory, as newName: String) throws {
         guard renameat(descriptor, name, folder.descriptor, newName) == 0 else { throw Self.error() }
+    }
+
+    /// Leaves the file at `path` with nothing in it, which a full disk allows, and adds what that freed to `reclaimed`.
+    func empty(_ path: String, reclaimed: inout Int) throws {
+        guard let (folder, name) = try locate(path) else { return }
+        try folder.empty(named: name, reclaimed: &reclaimed)
+    }
+
+    private func empty(named name: String, reclaimed: inout Int) throws {
+        guard let info = try info(name), info.kind == S_IFREG else { return }
+        let file = openat(descriptor, name, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { throw Self.error() }
+        defer { close(file) }
+        guard ftruncate(file, 0) == 0 else { throw Self.error() }
+        reclaimed += Int(info.st_size)
     }
 
     /// Removes what is at `path`, and everything in it if it is a folder; a link goes, not what it leads to. Adds what

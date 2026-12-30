@@ -54,7 +54,7 @@ final class ShowStoreFixture: Sendable {
 
     private static func open(_ base: URL, _ retention: ShowRetention, _ patience: Duration, _ now: Box<Int>, _ freeSpace: Box<Int?>,
                              _ onDocuments: Box<(@Sendable () throws -> Void)?>) -> ShowStore {
-        ShowStore(root: base.appending(path: "Show"), retention: retention, patience: patience, clock: { now.value }, freeSpace: { _ in freeSpace.value }, documents: { session in
+        ShowStore(root: base.appending(path: "Show", directoryHint: .isDirectory), retention: retention, patience: patience, clock: { now.value }, freeSpace: { _ in freeSpace.value }, documents: { session in
             let step = onDocuments.value
             onDocuments.value = nil
             try step?()
