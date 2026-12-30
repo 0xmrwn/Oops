@@ -9,7 +9,7 @@ enum ShowMarkdown {
     /// `text` with `[1]` after the character each of `marks` counts up to, in code points. New lines start with `margin`.
     static func text(_ text: String, marks: [(offset: Int, number: Int)] = [], margin: String = "") -> String {
         let scalars = Array(text.unicodeScalars)
-        var written = "", isLineStart = true, afterMark = false, next = 0
+        var written = "", isLineStart = true, isNumbered = false, afterMark = false, next = 0
         func place(upTo offset: Int) {
             while next < marks.count, marks[next].offset <= offset {
                 written += (written.isEmpty || written.last?.isWhitespace == true ? "" : " ") + "[\(marks[next].number)]"
@@ -21,7 +21,7 @@ enum ShowMarkdown {
             if isNewline(scalar) {
                 // One break per line, and none that would end a quote or open a code block.
                 if !isLineStart { written += "\n" + margin; isLineStart = true }
-                afterMark = false
+                afterMark = false; isNumbered = false
                 continue
             }
             if isHidden(scalar) { continue }
@@ -29,11 +29,12 @@ enum ShowMarkdown {
             if isSpace, isLineStart, !afterMark { continue }
             // Before speech, or within a word the model split, the text follows the mark.
             if afterMark, !isSpace, isLineStart || isWordCharacter(scalar) { written += " " }
-            if isSpecial(index, in: scalars, isLineStart: isLineStart) || (afterMark && (scalar == "(" || scalar == ":")) { written += "\\" }
+            if isSpecial(index, in: scalars, isLineStart: isLineStart, isNumbered: isNumbered) || (afterMark && (scalar == "(" || scalar == ":")) { written += "\\" }
             written.unicodeScalars.append(scalar.properties.generalCategory == .control ? " " : scalar)
             afterMark = false
             // "1." only starts a list where nothing but digits came before.
-            if !isSpace, !isDigit(scalar) { isLineStart = false }
+            isNumbered = isDigit(scalar) && (isLineStart || isNumbered)
+            isLineStart = false
         }
         place(upTo: scalars.count)
         return written
@@ -49,7 +50,7 @@ enum ShowMarkdown {
 
     private static let closing = Set(".,;:!?…)”»\"".unicodeScalars)
 
-    private static func isSpecial(_ index: Int, in scalars: [Unicode.Scalar], isLineStart: Bool) -> Bool {
+    private static func isSpecial(_ index: Int, in scalars: [Unicode.Scalar], isLineStart: Bool, isNumbered: Bool) -> Bool {
         let scalar = scalars[index]
         switch scalar {
         case "\\", "`", "*", "[", "]", "<", "~": return true
@@ -57,7 +58,8 @@ enum ShowMarkdown {
             // Inside a word it is only itself, as in snake_case.
             return !(index > 0 && isWordCharacter(scalars[index - 1]) && index + 1 < scalars.count && isWordCharacter(scalars[index + 1]))
         case "&": return index + 1 < scalars.count && (isWordCharacter(scalars[index + 1]) || scalars[index + 1] == "#")
-        case "#", "+", "-", ">", "=", ".", ")", "|": return isLineStart
+        case "#", "+", "-", ">", "=", "|": return isLineStart
+        case ".", ")": return isNumbered
         default: return false
         }
     }

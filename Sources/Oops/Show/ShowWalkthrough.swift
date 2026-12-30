@@ -34,7 +34,7 @@ import OSLog
         let store = store
         let draft = await Task.detached(priority: .userInitiated) { Self.draft(in: store) }.value
         guard let draft else { throw .saving }
-        guard !isCancelled else { Self.discard(draft); throw .screen }
+        guard !isCancelled else { discard(draft); throw .screen }
         self.draft = draft; display = target.display
         let recorder = record(draft.folder)
         self.recorder = recorder
@@ -52,8 +52,8 @@ import OSLog
         guard !isCancelled else { return nil }
         do {
             let session = try await ShowPackage(recording: recording, narration: narration, display: display, startedAtMs: startedAtMs).publish(draft)
-            // Discarded in the instant it was published.
-            guard !isCancelled else { delete(session.id); return nil }
+            // Discarded in the instant it was published: `cancel` has deleted it.
+            guard !isCancelled else { return nil }
             self.session = session
             self.draft = nil; self.recorder = nil
             return session.shortfall
@@ -68,7 +68,7 @@ import OSLog
         isCancelled = true
         // It deletes what it wrote. The draft then has nothing left, or whatever came since.
         recorder?.cancel()
-        if let draft { Self.discard(draft) }
+        if let draft { discard(draft) }
         recorder = nil; draft = nil
     }
 
@@ -93,15 +93,13 @@ import OSLog
         }
     }
 
-    private static func discard(_ draft: ShowDraft) {
-        do { try draft.discard() } catch ShowStoreError.notFound {} catch {
-            log.error("could not discard: \((error as NSError).code, privacy: .public)")
-        }
-    }
-
-    private func delete(_ id: String) {
-        Task.detached { [store] in
-            do { try store.delete(id) } catch { Self.log.error("could not delete: \((error as NSError).code, privacy: .public)") }
+    /// Deletes it before returning, since Oops may be about to quit: as a draft, or among the finished ones when it was
+    /// published while this was being asked.
+    private func discard(_ draft: ShowDraft) {
+        do {
+            do { try draft.discard() } catch ShowStoreError.notFound { try store.delete(draft.id) }
+        } catch ShowStoreError.notFound {} catch {
+            Self.log.error("could not discard: \((error as NSError).code, privacy: .public)")
         }
     }
 }

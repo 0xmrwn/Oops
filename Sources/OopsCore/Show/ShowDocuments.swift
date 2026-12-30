@@ -81,7 +81,8 @@ public enum ShowDocuments {
             lines.append("A mark is a key they pressed: its time and the pointer's place were recorded. What it stands for was not, and is for their words to tell.")
         }
         if session.frames.contains(where: { $0.mark == nil }) {
-            lines.append("They marked nothing, so Oops picked these moments at regular intervals. They say nothing about what matters.")
+            lines.append((session.marks.isEmpty ? "They marked nothing, so Oops picked these moments at regular intervals."
+                    : "No picture of a mark could be kept, so Oops took others at regular intervals.") + " They say nothing about what matters.")
         }
         if session.speech == .transcribed {
             lines.append("They may correct themselves as they go: read to the end before acting on any of it.")

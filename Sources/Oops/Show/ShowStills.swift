@@ -134,13 +134,16 @@ final class ShowStills: @unchecked Sendable {
             }
             let area = ShowDetailArea(around: position, on: display), pixel = position.pixel(width: image.width, height: image.height)
             let spot = CGPoint(x: Double(pixel.x) + 0.5, y: Double(pixel.y) + 0.5)
-            guard let pinned = ShowPin.draw(mark.number, on: image, at: spot, scale: scale),
-                  let part = image.cropping(to: CGRect(x: area.x, y: area.y, width: area.width, height: area.height)),
-                  let detail = ShowPin.draw(mark.number, on: part, at: CGPoint(x: spot.x - Double(area.x), y: spot.y - Double(area.y)), scale: scale)
-            else { throw CocoaError(.fileWriteUnknown) }
-            try frames.append(ShowFrame(mark: mark.number, requestedMs: mark.atMs, capturedMs: capturedMs, file: ShowPictureFile.save(pinned, "frames/\(name).jpg", in: folder),
-                                        cleanFile: ShowPictureFile.save(image, "frames/\(name)-clean.jpg", in: folder),
-                                        detail: ShowDetail(file: ShowPictureFile.save(detail, "details/\(name).png", in: folder), area: area.area)))
+            guard let pinned = ShowPin.draw(mark.number, on: image, at: spot, scale: scale) else { throw CocoaError(.fileWriteUnknown) }
+            // The one picture a mark needs. It stands without the other two.
+            let file = try ShowPictureFile.save(pinned, "frames/\(name).jpg", in: folder)
+            let clean = try? ShowPictureFile.save(image, "frames/\(name)-clean.jpg", in: folder)
+            let detail = image.cropping(to: CGRect(x: area.x, y: area.y, width: area.width, height: area.height))
+                .flatMap { ShowPin.draw(mark.number, on: $0, at: CGPoint(x: spot.x - Double(area.x), y: spot.y - Double(area.y)), scale: scale) }
+                .flatMap { try? ShowPictureFile.save($0, "details/\(name).png", in: folder) }
+            if clean == nil || detail == nil { Self.log.error("a mark lacks one of its pictures") }
+            frames.append(ShowFrame(mark: mark.number, requestedMs: mark.atMs, capturedMs: capturedMs, file: file, cleanFile: clean,
+                                    detail: detail.map { ShowDetail(file: $0, area: area.area) }))
         } catch {
             Self.log.error("could not write a mark's picture (\((error as NSError).code, privacy: .public))")
         }

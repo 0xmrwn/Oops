@@ -107,13 +107,17 @@ struct ShowDocumentsTests {
         #expect(!readme.contains("recording.mp4") && readme.contains("deleted after its time was up"))
         #expect(readme.contains("- **[2]** 0:05.6, with the pointer 82% across and 15% down: no picture could be kept"))
         #expect(session.shortfall == .pictures)
+        // Pictures Oops took instead don't make it a walkthrough without marks.
+        session.frames = [ShowFrame(mark: nil, requestedMs: 0, capturedMs: 0, file: .fixture("frames/moment-1.jpg"))]
+        let substituted = try text(session, "README.md")
+        #expect(substituted.contains("No picture of a mark could be kept") && !substituted.contains("They marked nothing"))
         try expectLinksResolve(session)
     }
 
     @Test(arguments: [
         "[1] is not a mark, [click](https://example.com) and ![x](y.png)", "# Not a title\n## Nor this\n\n\n- nor a list\n1. or one\n> or a quote",
         "```\ncode\n``` and `more` *bold* _it_ snake_case ~~gone~~", "<script>alert(1)</script> &amp; &#35; a & b", "back\\slash \\[2\\] end\\",
-        "2026. A year\n12) twelve\n=== \n--- ", "x (y) [z]: w", "| a | b |\n|---|---|"
+        "2026. A year\n12) twelve\n=== \n--- ", "12 seconds, 1 2 3\n3\n4.5 and 7. eight", "x (y) [z]: w", "| a | b |\n|---|---|"
     ])
     func `nothing said can pass for Markdown, and none of it is lost`(_ words: String) throws {
         var take = ShowFixtures.runs(transcript: ShowTranscript(untimed: words))

@@ -17,7 +17,11 @@ enum ShowPictureFile {
         }
         guard let file = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
         CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-        guard CGImageDestinationFinalize(file) else { throw CocoaError(.fileWriteUnknown) }
+        guard CGImageDestinationFinalize(file) else {
+            // Half a picture is worse than none.
+            try? FileManager.default.removeItem(at: url)
+            throw CocoaError(.fileWriteUnknown)
+        }
         return path
     }
 

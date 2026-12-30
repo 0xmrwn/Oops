@@ -151,6 +151,26 @@ import Testing
         try expectNothingLeft(store)
     }
 
+    @Test func `one discarded in the instant it was published is gone at once, since Oops may be quitting`() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = store()
+        var discard: (() -> Void)?, wasPublished = false
+        let walkthrough = walkthrough(in: store) {
+            // Runs while the folder is published, and keeps the main thread from hearing that it was.
+            Task { discard?() }
+            return words(in: $0)
+        }
+        discard = {
+            let deadline = ContinuousClock.now + .seconds(20)
+            while !wasPublished, ContinuousClock.now < deadline { wasPublished = (try? store.sessions().isEmpty) == false }
+            walkthrough.cancel()
+            #expect((try? store.sessions().isEmpty) == true)
+        }
+        #expect(try await record(walkthrough) == nil)
+        #expect(wasPublished && walkthrough.session == nil)
+        try expectNothingLeft(store)
+    }
+
     @Test func `a full disk refuses before anything is turned on`() async throws {
         defer { try? FileManager.default.removeItem(at: base) }
         let store = store(freeSpace: 1_000), walkthrough = walkthrough(in: store) { _ in nil }
