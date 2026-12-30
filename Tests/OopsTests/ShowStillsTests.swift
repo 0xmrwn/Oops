@@ -5,7 +5,7 @@ import OopsCore
 import Testing
 
 /// A mark's pictures, from drawn displays: which one is taken, and what can still be read in it.
-struct ShowStillsTests {
+@Suite(.oneRecordingAtATime) struct ShowStillsTests {
     private static let colours: [(red: UInt8, green: UInt8, blue: UInt8)] = [(20, 20, 200), (200, 20, 20)]
     private let folder = FileManager.default.temporaryDirectory.appending(path: "show-\(UUID().uuidString)")
     private let origin = CaptureInstant(nanoseconds: 40_000_000_000)

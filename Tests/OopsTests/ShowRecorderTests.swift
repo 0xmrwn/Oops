@@ -5,7 +5,7 @@ import Synchronization
 import Testing
 
 /// The recorder itself, with a drawn display and a generated voice: what it keeps, and what is left when it can't.
-@MainActor struct ShowRecorderTests {
+@Suite(.oneRecordingAtATime) @MainActor struct ShowRecorderTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "show-\(UUID().uuidString)")
     private let screen = FakeScreen(), voice = FakeVoice()
     private let target = ShowTarget(id: 1, name: "Display", display: ShowDisplay(
