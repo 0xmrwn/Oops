@@ -67,7 +67,7 @@ import Testing
         let recording = try #require(recorder.recording)
         #expect(recording.frames.count == 40)
         let released = try #require(voice.closedAt)
-        let last = try #require(FileManager.default.attributesOfItem(atPath: folder.appending(path: "frames/mark-40-detail.png").path)[.creationDate] as? Date)
+        let last = try #require(FileManager.default.attributesOfItem(atPath: folder.appending(path: "details/mark-40.png").path)[.creationDate] as? Date)
         #expect(released < last)
     }
 
@@ -166,7 +166,7 @@ import Testing
 }
 
 /// A display that shows a new grey every 40 ms.
-private final class FakeScreen: ShowScreenSource {
+final class FakeScreen: ShowScreenSource {
     private struct State { var refuses = false, isBlank = false, leavesAtOnce = false, starts = 0; var task: Task<Void, Never>?; var stopped: (@Sendable () -> Void)? }
     private let state = Mutex(State())
     var refuses: Bool { get { state.withLock { $0.refuses } } set { state.withLock { $0.refuses = newValue } } }
@@ -213,7 +213,7 @@ private final class FakeScreen: ShowScreenSource {
 }
 
 /// A microphone that hears a steady tone at 48 kHz.
-private final class FakeVoice: DictationAudioSource {
+final class FakeVoice: DictationAudioSource {
     private struct State { var refuses = false, opens = 0; var closedAt: Date?; var player: Player? }
     private final class Player: Sendable { let stopped = Atomic(false), lost = Atomic(false); let done = DispatchSemaphore(value: 0) }
     private let state = Mutex(State())

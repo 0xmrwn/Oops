@@ -58,6 +58,10 @@ under its own terms. The app carries this file, and the licence texts of the cod
   The settings a walkthrough's movie is encoded with (`Sources/Oops/Show/ShowMovieWriter.swift`,
   `Sources/OopsCore/Show/ShowMovie.swift`) follow its `crates/capture-core/src/av_writer.rs` and `video_writer.rs`
   (revision c9dc162).
+  How a walkthrough's documents are read, kept from being forged by what was said, and shown on one sheet
+  (`Sources/OopsCore/Show/ShowDocuments.swift`, `ShowMarkdown.swift`, `Sources/Oops/Show/ShowOverview.swift`) follows its
+  `skills/hex-annotate/SKILL.md`, `crates/capture/src/sketch/summary_text.rs`, `contact_sheet.rs` and
+  `render/mark_badges.rs` (revision c9dc162).
   What a walkthrough's cleanup removes and spares (`Sources/OopsCore/Show/ShowStore+CleanUp.swift`) and its tests
   (`Tests/OopsCoreTests/ShowCleanUpTests.swift`, `ShowStoreCrashTests.swift`) follow its
   `crates/capture/src/retention.rs` (revision c9dc162).

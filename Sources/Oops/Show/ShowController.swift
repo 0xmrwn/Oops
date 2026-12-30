@@ -159,10 +159,11 @@ import OSLog
         loudness.stop()
         update(.finalizing)
         Task {
-            do throws(ShowFailure) { try await capture.finish() } catch { return fail(error, take: number) }
+            let shortfall: ShowShortfall?
+            do throws(ShowFailure) { shortfall = try await capture.finish() } catch { return fail(error, take: number) }
             guard take.finished(number) else { return }
             self.capture = nil
-            update(.ready)
+            update(shortfall.map(ShowDropState.partial) ?? .ready)
         }
     }
 

@@ -38,8 +38,8 @@ private extension NSScreen {
     func start(on target: ShowTarget, ended: @escaping @MainActor (ShowFailure?) -> Void) async throws(ShowFailure)
     /// Keeps the moment and the place of a mark made now, with pictures of what was there.
     func mark(_ number: Int)
-    /// Stops recording, and returns once what was recorded is written.
-    func finish() async throws(ShowFailure)
+    /// Stops recording, and returns once the walkthrough is written, with the most it lacks.
+    func finish() async throws(ShowFailure) -> ShowShortfall?
     /// Lets go of the display and the microphone at once and deletes whatever was recorded. Oops may be quitting, or
     /// `start` or `finish` still under way, and it may be called again.
     func cancel()

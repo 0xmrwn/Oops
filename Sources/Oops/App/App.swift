@@ -21,6 +21,8 @@ import OopsCore
     private var dictationReadiness: DictationReadiness?
     /// Made at launch behind its debug flag; nil otherwise.
     private(set) var show: ShowController?
+    /// Removes walkthroughs past their time, for as long as Show is here.
+    var showSweep: ShowSweep?
     /// Who has Escape armed: Dictate, an agent run, or both.
     var escapes = EscapeChords()
 

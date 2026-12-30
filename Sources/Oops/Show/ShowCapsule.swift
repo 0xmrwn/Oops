@@ -124,7 +124,7 @@ private struct ShowEyes: View {
     @State private var lid = 0.0
 
     var body: some View {
-        let ready = model.state == .ready
+        let ready = model.state.isReady
         DashEyes(look: ready ? .zero : reduceMotion ? DashEyes.restingLook : model.look, lid: lid, check: ready ? 1 : 0, ink: .primary, halo: .clear)
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.5, bounce: 0.32), value: ready)
             .onChange(of: model.marks) { _, marks in

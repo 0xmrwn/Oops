@@ -31,10 +31,11 @@ import OopsCore
 
     func mark(_: Int) {}
 
-    func finish() async throws(ShowFailure) {
+    func finish() async throws(ShowFailure) -> ShowShortfall? {
         ending?.cancel()
         try? await Task.sleep(for: .milliseconds(1200))
         if failing == "saving" { throw .saving }
+        return failing == "transcript" ? .transcript : nil
     }
 
     func cancel() { ending?.cancel() }
