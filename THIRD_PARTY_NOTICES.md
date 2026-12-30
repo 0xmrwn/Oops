@@ -52,6 +52,9 @@ under its own terms. The app carries this file, and the licence texts of the cod
   menu line of an entry (`menuTitle`) from `recent_title` in `src/macos_rune/status_item.rs`.
   The walkthrough file (`Sources/OopsCore/Show/ShowSession.swift`) follows the annotation package of its
   `docs/hex-annotation.md` and `crates/router/src/model.rs` (revision c9dc162).
+  What a walkthrough's cleanup removes and spares (`Sources/OopsCore/Show/ShowStore+CleanUp.swift`) and its tests
+  (`Tests/OopsCoreTests/ShowCleanUpTests.swift`, `ShowStoreCrashTests.swift`) follow its
+  `crates/capture/src/retention.rs` (revision c9dc162).
 - **Handy**, Copyright (c) 2025 CJ Pais, MIT. The dictation activation state machine
   (`Sources/OopsCore/Dictation/DictationCoordinator.swift`) and its tests are ported from its
   `src-tauri/src/transcription_coordinator.rs`; the vocabulary's fuzzy replacement
