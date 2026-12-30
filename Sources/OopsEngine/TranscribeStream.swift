@@ -38,6 +38,12 @@ final class TranscribeStream: SpeechStream {
         return try await engine.finishStream(id, samples: recorded, language: language, vocabulary: vocabulary)
     }
 
+    func finishTimed() async throws -> SpeechTranscription {
+        defer { continuation.finish() }
+        guard let recorded = end() else { return SpeechTranscription(text: "") }
+        return try await engine.finishStreamTimed(id, samples: recorded, language: language, vocabulary: vocabulary)
+    }
+
     func cancel() async {
         continuation.finish()
         guard end() != nil else { return }
