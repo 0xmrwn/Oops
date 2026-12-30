@@ -20,6 +20,8 @@ import OSLog
     private var startedAtMs = 0
     private var isCancelled = false
     private(set) var session: ShowSession?
+    /// Runs once the walkthrough is among the finished ones.
+    var published: () -> Void = {}
 
     init(store: ShowStore, transcribe: @escaping Transcribe, record: @escaping @MainActor (URL) -> ShowRecorder = { ShowRecorder(folder: $0) }) {
         self.store = store; self.transcribe = transcribe; self.record = record
@@ -63,6 +65,7 @@ import OSLog
         guard let handoff = ShowHandoff.text(session, in: store.url(of: session.id)) else { cancel(); throw .saving }
         self.session = session
         self.draft = nil; self.recorder = nil
+        published()
         return ShowFinished(id: session.id, shortfall: session.shortfall, handoff: handoff)
     }
 

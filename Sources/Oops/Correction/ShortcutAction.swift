@@ -12,7 +12,7 @@ extension ShortcutSettings.Action {
         case .dictate: SettingsTab.dictate.symbol
         case .dictateAndCleanUp: "wand.and.sparkles"
         case .actions: SettingsTab.actions.symbol
-        case .show: "inset.filled.rectangle.and.cursorarrow"
+        case .show: SettingsTab.show.symbol
         }
     }
 
@@ -33,8 +33,7 @@ extension ShortcutSettings.Action {
         case .correct: .fix
         case .dictate, .dictateAndCleanUp: .dictate
         case .actions: .actions
-        // Until Show has a tab of its own.
-        case .show: .general
+        case .show: .show
         }
     }
 

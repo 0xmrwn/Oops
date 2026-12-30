@@ -40,6 +40,10 @@ enum DebugFlags {
     /// `-DebugShowScript <file.json>`: records one display by itself, without the real pointer, keys or clipboard (`ShowScript`).
     static var showScript: String? { string("DebugShowScript") }
 
+    /// `-DebugShowFolder <folder>`: the walkthroughs are kept there instead, no choice about them is saved,
+    /// and the clipboard is left alone.
+    static var showFolder: URL? { string("DebugShowFolder").map { URL(filePath: $0, directoryHint: .isDirectory) } }
+
     // MARK: Dictation
 
     /// The model file dictation loads: `-DebugDictationModel <path>`.

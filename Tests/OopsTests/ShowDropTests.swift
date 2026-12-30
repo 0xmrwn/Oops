@@ -99,18 +99,14 @@ import Testing
         for need in needs { #expect(ShowCapsuleLayout(.need(need), introducing: false, marks: 0, action: true).text == need.text, "read whole") }
     }
 
-    @Test func `its chords never take one that is in use`() throws {
+    @Test func `its chords never take one that is in use`() {
         let mark = ShowCommand.mark.chord, discard = ShowCommand.discard.chord
         #expect(ShowCommand.free([.mark, .discard], taken: []) == [.mark: mark, .discard: discard])
         #expect(ShowCommand.free([.mark, .discard], taken: [mark]) == [.discard: discard])
         #expect(ShowCommand.free([.discard], taken: []) == [.discard: discard])
         #expect(ShowCommand.clash(mark, showOn: true) == .mark)
         #expect(ShowCommand.clash(mark, showOn: false) == nil)
-
-        let toggle = try #require(ShowCommand.defaultToggle([:]))
-        #expect(toggle.modifiers == UInt32(optionKey | shiftKey))
-        #expect(ShowCommand.clash(toggle, showOn: true) == nil)
-        #expect(ShowCommand.defaultToggle([.dictate: toggle]) == nil, "a chord the person chose for Dictate stays Dictate's")
+        #expect(ShortcutSettings.defaultShortcut(.show, w: 13) == nil, "off until it is given a shortcut")
     }
 
     @Test func `its chords go quiet while a shortcut is being recorded and come back after`() {

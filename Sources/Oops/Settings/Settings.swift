@@ -14,13 +14,13 @@ struct SettingsView: View {
     private static let fade: CGFloat = 18
     /// Drops keyboard focus to the window, so no ring stays on a control of a page being hidden.
     var clearFocus: () -> Void = {}
-    private let tabs = SettingsTab.allCases
+    private let tabs = SettingsTab.available
     /// Launch-only screenshot aid: `-SettingsPreviewTab dictate` (never persisted).
-    @State private var page = SettingsTab.launch(DebugFlags.settingsTab)
+    @State private var page = SettingsTab.opening(DebugFlags.settingsTab)
     /// The page fading out: it stays enabled until its fade ends, so its controls never dim.
     @State private var leaving: SettingsTab?
     /// The page whose controls are live: the chosen one, set a frame before the switch animates.
-    @State private var enabled = SettingsTab.launch(DebugFlags.settingsTab)
+    @State private var enabled = SettingsTab.opening(DebugFlags.settingsTab)
     /// General's drilled-in page. Launch-only aid: `-SettingsPreviewTab stats`, `changelog`, `debug`, `providers` or `apps`.
     @State private var generalDetail = GeneralDetail.launchPreview
     /// Fix's drilled-in page. Launch-only aid: `-SettingsPreviewTab try` or `customize`.
@@ -30,6 +30,8 @@ struct SettingsView: View {
     @State private var dictateDetail = DictateDetail.launchPreview
     /// Actions' pages: the wheel, an action's editor, Runs with. Launch-only aid: `-SettingsPreviewAction`.
     @State private var actionPages = ActionsNavigation.launchPreview()
+    /// Show's drilled-in page. Launch-only aid: `-SettingsPreviewTab walkthroughs`.
+    @State private var showDetail = ShowPage.Detail.launchPreview
     @State private var scroll = ScrollPosition(edge: .top)
     /// How far the page is scrolled; read only when a switch starts, so scrolling re-evaluates nothing.
     @State private var scrolled = ScrollOffset()
@@ -159,6 +161,12 @@ struct SettingsView: View {
             dictateDetail = .history
             if page != .dictate { pageSelection.wrappedValue = .dictate }
         }
+        .onChange(of: tabs.contains(.show) && ShowLibrary.shared.wantsPage, initial: true) { _, wanted in
+            guard wanted else { return }
+            ShowLibrary.shared.wantsPage = false
+            showDetail = .walkthroughs
+            if page != .show { pageSelection.wrappedValue = .show }
+        }
         // Debug-only (`SettingsPreviewCycle`, or the perf harness): steps through the tabs, for
         // recording and profiling the switch.
         .task {
@@ -195,6 +203,7 @@ struct SettingsView: View {
         case .fix: fixDetail
         case .dictate: SpeechModelPicker.shared.target?.id ?? dictateDetail.map { "\($0)" }
         case .actions: actionPages.level
+        case .show: showDetail
         }
     }
 
@@ -217,6 +226,7 @@ struct SettingsView: View {
                     if page == .fix { fixDetail = nil }
                     if page == .dictate { closeDictateDetail() }
                     if page == .actions { actionPages.backToWheel() }
+                    if page == .show { showDetail = nil }
                 }
                 return
             }
@@ -249,6 +259,7 @@ struct SettingsView: View {
         if tab == .fix { fixDetail = nil }
         if tab == .dictate { closeDictateDetail() }
         if tab == .actions { actionPages.backToWheel() }
+        if tab == .show { showDetail = nil }
         pageSelection.wrappedValue = tab
     }
 
@@ -321,6 +332,7 @@ struct SettingsView: View {
         case .fix: FixPage(store: preferences.providers, testEditor: testEditor, detail: $fixDetail)
         case .dictate: DictatePage(store: preferences.providers, detail: $dictateDetail)
         case .actions: ActionsPage(store: preferences.providers, navigation: actionPages, spare: spare)
+        case .show: ShowPage(store: preferences.providers, detail: $showDetail, open: open)
         }
     }
 

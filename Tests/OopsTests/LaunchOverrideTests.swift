@@ -91,7 +91,7 @@ import Testing
 
 /// Defaults as a launch with arguments reads them, without setting this process's own argument domain, which tests
 /// running alongside would read too.
-private final class LaunchDefaults: UserDefaults {
+final class LaunchDefaults: UserDefaults {
     private nonisolated(unsafe) let arguments: [String: Any]
 
     init?(suite: String, arguments: [String: Any]) {

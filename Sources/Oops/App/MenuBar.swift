@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
     private let session: CorrectionSession
     /// The dictation session, once the app has made it.
     private let dictation: () -> DictationSession?
-    private let openSettings: () -> Void
+    let openSettings: () -> Void
     private let quit: () -> Void
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let statusLine = NSMenuItem()

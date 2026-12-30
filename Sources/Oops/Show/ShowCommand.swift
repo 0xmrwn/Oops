@@ -19,7 +19,7 @@ enum ShowCommand: String, CaseIterable, Sendable {
 }
 
 @MainActor extension ShowCommand {
-    /// ⌥S and ⌥⇧⌫, beside ⌥⇧S. Escape stays with the app being shown.
+    /// ⌥S and ⌥⇧⌫. Escape stays with the app being shown.
     var chord: Shortcut {
         switch self {
         case .mark: Shortcut(keyCode: Self.key, modifiers: UInt32(optionKey))
@@ -30,12 +30,6 @@ enum ShowCommand: String, CaseIterable, Sendable {
     /// The S key, or on a layout that types none (Cyrillic, Greek) the key it is on a US keyboard, as macOS does for its
     /// own shortcuts: a change of layout never leaves a recording without its keys.
     private static var key: UInt32 { KeyboardLayout.keyCode(for: "s") ?? UInt32(kVK_ANSI_S) }
-
-    /// ⌥⇧S for Show itself, unless one of `others` already has it.
-    static func defaultToggle(_ others: [ShortcutSettings.Action: Shortcut]) -> Shortcut? {
-        let chord = Shortcut(keyCode: key, modifiers: UInt32(optionKey | shiftKey))
-        return others.contains { $0.key != .show && $0.value == chord } ? nil : chord
-    }
 
     /// The command that `shortcut` would take the place of, while Show is on.
     static func clash(_ shortcut: Shortcut, showOn: Bool) -> ShowCommand? {

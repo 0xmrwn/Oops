@@ -73,7 +73,7 @@ public extension ShowStore {
     }
 }
 
-private extension ShowSession {
+extension ShowSession {
     /// The session without the files someone took out of `folder`.
     func present(in folder: URL) -> ShowSession {
         let missing = Set(missingFiles(in: folder))

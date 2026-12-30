@@ -27,6 +27,8 @@ public struct ShowStoredSession: Equatable, Identifiable, Sendable {
     /// Left alone by every cleanup until it isn't kept anymore.
     public let isKept: Bool
     public let bytes: Int
+    /// What its age counts from, for a cleanup and for what is said of it.
+    public let recordedMs: Int
 
     public var id: String { session.id }
 }
@@ -124,13 +126,14 @@ public final class ShowStore: Sendable {
 
     // MARK: Finished walkthroughs
 
-    /// Newest first. One whose file can't be read isn't listed, and still expires.
+    /// Newest first, each without the files someone took out of it. One whose file can't be read isn't listed, and still expires.
     public func sessions() throws -> [ShowStoredSession] {
         guard let folder = try open() else { return [] }
+        let now = clock()
         return try folder.names().filter(ShowPath.isSafeName).compactMap { name -> ShowStoredSession? in
             guard let directory = try folder.directory(name), let session = try? directory.session(named: name) else { return nil }
-            return ShowStoredSession(session: session, folder: url(of: name), isKept: try directory.isKept,
-                                     bytes: try directory.files().reduce(0) { $0 + $1.bytes })
+            return ShowStoredSession(session: session.present(in: url(of: name)), folder: url(of: name), isKept: try directory.isKept,
+                                     bytes: try directory.files().reduce(0) { $0 + $1.bytes }, recordedMs: try directory.recordedMs(session.startedAtMs, now: now))
         }.sorted { ($1.session.startedAtMs, $1.id) < ($0.session.startedAtMs, $0.id) }
     }
 

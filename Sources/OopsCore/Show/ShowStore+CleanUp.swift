@@ -139,11 +139,8 @@ struct ShowCleanupPass {
     /// When a walkthrough was recorded, going by its folder's date if it can't say so itself. The clock can have been wrong then: one from the future would stay until that day,
     /// so it counts from the first cleanup that saw it, which its folder's date remembers.
     private func date(_ directory: ShowDirectory, _ startedAtMs: Int? = nil) throws -> Int {
-        if let startedAtMs, startedAtMs <= now { return max(0, startedAtMs) }
-        let modified = try directory.info().modifiedMs
-        if modified <= now { return modified }
-        try directory.setModified(ms: now)
-        return now
+        if try (startedAtMs ?? .max) > now && directory.info().modifiedMs > now { try directory.setModified(ms: now) }
+        return try directory.recordedMs(startedAtMs, now: now)
     }
 
     /// What the limit is about: everything but the kept walkthroughs.
@@ -247,6 +244,15 @@ struct ShowCleanupPass {
     private func hold(_ name: String, in parent: ShowDirectory) throws -> ShowDirectory? {
         do { return try ShowStore.hold(name, in: parent, .exclusive, patience: .zero) } catch let error as ShowStoreError
             where [.inUse, .notFound].contains(error) { return nil }
+    }
+}
+
+extension ShowDirectory {
+    /// When the walkthrough in this folder was recorded, never later than `now`: its folder's date where it says nothing
+    /// or a day to come.
+    func recordedMs(_ startedAtMs: Int?, now: Int) throws -> Int {
+        if let startedAtMs, startedAtMs <= now { return max(0, startedAtMs) }
+        return min(try info().modifiedMs, now)
     }
 }
 
