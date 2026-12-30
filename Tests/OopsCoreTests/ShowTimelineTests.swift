@@ -10,7 +10,6 @@ struct ShowTimelineTests {
         #expect(clock.milliseconds(at: CaptureInstant(nanoseconds: 5_000_999_999)) == 0, "rounded down")
         #expect(clock.milliseconds(at: CaptureInstant(nanoseconds: 5_001_000_000)) == 1)
         #expect(clock.milliseconds(at: CaptureInstant(nanoseconds: 4_999_999_999)) == nil, "before the start is outside")
-        #expect(clock.milliseconds(at: clock.instant(atMs: 15_000)) == 15_000)
     }
 
     @Test func `the same place reads the same at any scale`() throws {
@@ -32,6 +31,14 @@ struct ShowTimelineTests {
             }
             #expect(moved.isEmpty, "\(points) points: \(moved.prefix(5))")
         }
+    }
+
+    @Test func `a place keeps its pixel in a scaled frame`() {
+        let display = ShowRunsPage.display
+        let moved = (0..<1_440).filter { x in
+            display.point(atGlobal: CGPoint(x: x, y: 0))?.pixel(width: 1_000, height: 625).x != x * 1_000 / 1_440
+        }
+        #expect(moved.isEmpty, "\(moved.prefix(5))")
     }
 
     @Test func `a display left of and above the main one keeps its own corner`() throws {

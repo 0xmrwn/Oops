@@ -23,10 +23,10 @@ public extension ShowSession {
     }
 
     init(json data: Data) throws {
-        struct Envelope: Decodable { let version: Int }
+        // The version alone first: another version's fields may not even decode.
+        struct Envelope: Decodable { let version: ShowFormatVersion }
         do {
-            let version = try JSONDecoder().decode(Envelope.self, from: data).version
-            guard version == Self.currentVersion else { throw ShowFormatError.unsupportedVersion(version) }
+            _ = try JSONDecoder().decode(Envelope.self, from: data)
             self = try JSONDecoder().decode(ShowSession.self, from: data)
         } catch let error as DecodingError {
             // Only where, never what: the narration must not reach a log through an error.
@@ -40,7 +40,7 @@ public extension ShowSession {
         guard durationMs >= 0 else { throw .inconsistent(.duration) }
         let times = 0...durationMs
         try check(ShowPath.isSafeName(id), .id)
-        try check(display.bounds.isUsable && display.pixelWidth > 0 && display.pixelHeight > 0, .display)
+        try check(display.isUsable, .display)
         try check((transcript != nil) == (speech == .transcribed) && transcript?.isConsistent(durationMs: durationMs) != false, .transcript)
         try check(marks.allSatisfy { $0.number > 0 && times.contains($0.atMs) && $0.position?.isOnDisplay != false }
             && zip(marks, marks.dropFirst()).allSatisfy { $0.number < $1.number && $0.atMs <= $1.atMs }, .marks)
@@ -63,8 +63,9 @@ public extension ShowSession {
     }
 
     /// Those of `files` that `folder` doesn't hold: the rest of the walkthrough still reads without them.
+    /// A folder or a symbolic link in a file's place is not the file.
     func missingFiles(in folder: URL) -> [ShowPath] {
-        files.filter { !FileManager.default.fileExists(atPath: $0.url(in: folder).path(percentEncoded: false)) }
+        files.filter { (try? $0.url(in: folder).resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile != true }
     }
 }
 

@@ -9,9 +9,7 @@ import Foundation
 /// One recorded walkthrough: what was said, what was marked, where the pointer was, and the files that show it. Times
 /// are milliseconds since the start (`ShowClock`) and files are paths from the walkthrough's folder.
 public struct ShowSession: Codable, Equatable, Identifiable, Sendable {
-    public static let currentVersion = 1
-
-    public private(set) var version = Self.currentVersion
+    public private(set) var version = ShowFormatVersion()
     /// Also the name of its folder.
     public let id: String
     /// Milliseconds since 1970, to show when it was recorded. Nothing is timed from it.
@@ -34,6 +32,23 @@ public struct ShowSession: Codable, Equatable, Identifiable, Sendable {
         self.id = id; self.startedAtMs = startedAtMs; self.durationMs = durationMs; self.display = display
         self.speech = speech; self.transcript = transcript; self.marks = marks; self.pointer = pointer
         self.frames = frames; self.artifacts = artifacts; self.gaps = gaps
+    }
+}
+
+/// The version of the format this Oops reads and writes. It refuses to decode as any other, whichever way a session is read.
+public struct ShowFormatVersion: Codable, Equatable, Sendable {
+    public static let current = 1
+
+    public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let version = try decoder.singleValueContainer().decode(Int.self)
+        guard version == Self.current else { throw ShowFormatError.unsupportedVersion(version) }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(Self.current)
     }
 }
 
