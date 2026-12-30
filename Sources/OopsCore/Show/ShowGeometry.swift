@@ -6,17 +6,17 @@ public struct ShowPoint: Codable, Equatable, Sendable {
     public let x: Double
     public let y: Double
 
-    /// Kept to five decimals: under a tenth of a pixel on a 6K display, and short in the file.
+    /// Kept to seven decimals: under a thousandth of a pixel on an 8K display, and short in the file.
     public init(x: Double, y: Double) {
-        self.x = (x * 100_000).rounded() / 100_000
-        self.y = (y * 100_000).rounded() / 100_000
+        self.x = (x * 10_000_000).rounded() / 10_000_000
+        self.y = (y * 10_000_000).rounded() / 10_000_000
     }
 
     /// The pixel holding this point in an image of the whole display, counted from its top-left corner.
     public func pixel(width: Int, height: Int) -> (x: Int, y: Int) {
         // A pointer rests on whole points, which are the edges of pixels, and the rounding above can leave it a hair
-        // before its own: a twentieth of a pixel takes that back.
-        func index(_ fraction: Double, _ count: Int) -> Int { min(max(Int(fraction * Double(count) + 0.05), 0), count - 1) }
+        // before its own: a thousandth of a pixel takes that back.
+        func index(_ fraction: Double, _ count: Int) -> Int { min(max(Int(fraction * Double(count) + 0.001), 0), count - 1) }
         return (index(x, width), index(y, height))
     }
 
@@ -51,6 +51,9 @@ public struct ShowDisplay: Codable, Equatable, Sendable {
     public init(bounds: ShowRect, pixelWidth: Int, pixelHeight: Int) {
         self.bounds = bounds; self.pixelWidth = pixelWidth; self.pixelHeight = pixelHeight
     }
+
+    /// Room for any display, and small enough to count pixels in without overflowing.
+    var isUsable: Bool { bounds.isUsable && (1...100_000).contains(pixelWidth) && (1...100_000).contains(pixelHeight) }
 
     /// Where a global point (a `CGEvent` location) is on this display; nil off it. The right and bottom edges belong to
     /// the next display.

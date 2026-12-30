@@ -13,6 +13,4 @@ public struct ShowClock: Equatable, Sendable {
     public func milliseconds(at instant: CaptureInstant) -> Int? {
         instant.checkedDuration(since: origin).map { Int($0.nanoseconds / 1_000_000) }
     }
-
-    public func instant(atMs milliseconds: Int) -> CaptureInstant { origin + .milliseconds(milliseconds) }
 }

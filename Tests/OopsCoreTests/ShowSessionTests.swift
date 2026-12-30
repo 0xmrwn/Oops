@@ -57,6 +57,9 @@ struct ShowSessionTests {
 
     @Test func `another version is refused before anything else is read`() {
         #expect(throws: ShowFormatError.unsupportedVersion(2)) { try ShowSession(json: Data(#"{"version": 2, "marks": "a new shape"}"#.utf8)) }
+        #expect(throws: ShowFormatError.unsupportedVersion(2), "however it is decoded") {
+            try JSONDecoder().decode(ShowSession.self, from: edited { $0["version"] = 2; $0["added"] = "later" })
+        }
         #expect(throws: ShowFormatError.unsupportedVersion(0)) { try ShowSession(json: Data(#"{"version": 0}"#.utf8)) }
         #expect(throws: ShowFormatError.unreadable(at: "version")) { try ShowSession(json: Data("{}".utf8)) }
         #expect(throws: ShowFormatError.unreadable(at: "")) { try ShowSession(json: Data("not json".utf8)) }
@@ -102,6 +105,7 @@ struct ShowSessionTests {
             (.id, { $0["id"] = "../a7f3" }),
             (.duration, { $0["durationMs"] = -1 }),
             (.display, { $0["display"] = ["bounds": ["x": 0, "y": 0, "width": 0, "height": 900], "pixelWidth": 1, "pixelHeight": 1] }),
+            (.display, { $0["display"] = ["bounds": ["x": 0, "y": 0, "width": 1, "height": 1], "pixelWidth": Int.max, "pixelHeight": 1] }),
             (.transcript, { $0["speech"] = "silent" }),
             (.transcript, { $0["transcript"] = nil }),
             (.transcript, { $0["transcript"] = ["text": "a", "timing": "words", "ranges": [["offset": 1, "text": "a", "startMs": 0, "endMs": 1]]] }),
@@ -137,6 +141,10 @@ struct ShowSessionTests {
             try FileManager.default.createDirectory(at: file.url(in: folder).deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: file.url(in: folder))
         }
+        // Something in a file's place that isn't the file.
+        try FileManager.default.createDirectory(at: ShowPath.fixture("recording.mp4").url(in: folder), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: ShowPath.fixture("details/mark-2.png").url(in: folder),
+                                                   withDestinationURL: ShowPath.fixture("README.md").url(in: folder))
         let back = try ShowSession(json: session.encoded())
         #expect(back.missingFiles(in: folder).map(\.rawValue) == ["recording.mp4", "details/mark-2.png"])
         #expect(back.transcript?.text == ShowFixtures.narration)
