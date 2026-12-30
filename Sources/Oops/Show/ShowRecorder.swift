@@ -104,13 +104,15 @@ import Synchronization
         guard let writer, let clock else { throw .saving }
         ended = nil
         let end = CaptureInstant.now(), positions = pointer.stop()
-        await screen.stop()
-        let frames = await stills?.finish() ?? []
+        let durationMs = clock.milliseconds(at: end) ?? 0
+        // Both are let go of first: writing the pictures can take longer, and nobody is recording anymore.
+        async let isStopped: Void = screen.stop()
         await microphone.close(at: end)
+        await isStopped
+        let frames = await stills?.finish(durationMs: durationMs) ?? []
         let movie = try await writer.finish(at: end)
         guard !isCancelled else { return }
         intake.close()
-        let durationMs = clock.milliseconds(at: end) ?? 0
         recording = Recording(file: file, clock: clock, durationMs: durationMs, movie: movie, marks: marks, frames: frames,
                               pointer: positions.filter { $0.atMs <= durationMs })
         Self.log.notice("recorded ms=\(durationMs, privacy: .public) frames=\(movie.frames, privacy: .public) dropped=\(movie.dropped, privacy: .public)")

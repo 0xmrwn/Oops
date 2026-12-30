@@ -36,9 +36,10 @@ private struct ShowOutlineView: View {
             .padding(4)
             .opacity(shown ? 0.95 : 0)
             .ignoresSafeArea()
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.18)) { shown = true }
-                withAnimation(.easeIn(duration: 0.5).delay(0.8)) { shown = false }
+            .onAppear { withAnimation(.easeOut(duration: 0.18)) { shown = true } }
+            .task {
+                try? await Task.sleep(for: .seconds(0.8))
+                withAnimation(.easeIn(duration: 0.5)) { shown = false }
             }
     }
 }

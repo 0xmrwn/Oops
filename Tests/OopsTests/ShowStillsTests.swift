@@ -70,6 +70,31 @@ struct ShowStillsTests {
         #expect(try #require(clean.colorAt(x: 3_001 + Int(ShowPin.ring * 2), y: 700)).greenComponent < 0.5)
     }
 
+    @Test func `a picture that came after its mark says so, within the walkthrough`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stills = try stills(display(640, 400))
+        stills.mark(ShowMark(number: 1, atMs: 10, position: nil), at: at(10))
+        stills.shown(try picture(640, 400, Self.colours[0]), at: at(30))
+        #expect(await stills.finish(durationMs: 100).first?.capturedMs == 30)
+        #expect(await stills.finish(durationMs: 20).first?.capturedMs == 20)
+    }
+
+    @Test func `a burst of marks on one picture all get theirs, and one on a moving display stays bounded`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let display = display(1_920, 1_080), still = try stills(display)
+        still.shown(try picture(1_920, 1_080, Self.colours[0]), at: at(0))
+        for number in 1...12 { still.mark(ShowMark(number: number, atMs: 10, position: ShowPoint(x: 0.5, y: 0.5)), at: at(10)) }
+        #expect(await still.finish().count == 12)
+
+        let moving = try stills(display)
+        for number in 1...30 {
+            moving.shown(try picture(1_920, 1_080, Self.colours[number % 2]), at: at(number * 40))
+            moving.mark(ShowMark(number: number, atMs: number * 40, position: ShowPoint(x: 0.5, y: 0.5)), at: at(number * 40))
+        }
+        let taken = await moving.finish().compactMap(\.mark)
+        #expect(taken.count >= 6 && taken == taken.sorted())
+    }
+
     @Test func `a pointer on another display still marks the moment`() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let stills = try stills(display(640, 400))

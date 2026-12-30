@@ -101,7 +101,10 @@ private struct ShowPinView: View {
         .onAppear {
             withAnimation(.easeOut(duration: 0.12)) { shown = true }
             withAnimation(.spring(duration: 0.22, bounce: 0.2)) { landed = true }
-            withAnimation(.easeIn(duration: 0.3).delay(0.7)) { shown = false }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(0.75))
+            withAnimation(.easeIn(duration: 0.3)) { shown = false }
         }
     }
 }

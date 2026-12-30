@@ -10,6 +10,24 @@ import UniformTypeIdentifiers
 /// the whole display with the mark's pin, the same one clean, and the part around the spot. Only the newest picture and
 /// those of marks still being written are held. A picture that can't be written costs no mark.
 final class ShowStills: @unchecked Sendable {
+    /// A copy of the display's pixels, shared by the marks made on the same picture.
+    private final class Still: Sendable {
+        /// How many there are at once.
+        static let limit = 6
+        let image: CGImage
+        let at: CaptureInstant
+        private let count: Count
+
+        init(_ image: CGImage, at: CaptureInstant, count: Count) {
+            self.image = image; self.at = at; self.count = count
+            count.value.add(1, ordering: .relaxed)
+        }
+
+        deinit { count.value.subtract(1, ordering: .relaxed) }
+    }
+
+    private final class Count: Sendable { let value = Atomic(0) }
+
     private struct Request { let mark: ShowMark; var pick: ShowFramePick<CVPixelBuffer> }
 
     private static let log = Logger(subsystem: "dev.0xmrwn.oops", category: "Show")
@@ -24,6 +42,8 @@ final class ShowStills: @unchecked Sendable {
     private var clock: ShowClock?
     private var newest: (picture: CVPixelBuffer, at: CaptureInstant)?
     private var requests: [Request] = []
+    private weak var last: Still?
+    private let count = Count()
     private var isOver = false
     private let isCancelled = Atomic(false)
     /// Used on `encoder`.
@@ -57,13 +77,19 @@ final class ShowStills: @unchecked Sendable {
         }
     }
 
-    /// Returns every picture taken, once they are written.
-    func finish() async -> [ShowFrame] {
+    /// Returns every picture taken, once they are written, for a walkthrough that lasted `durationMs`.
+    func finish(durationMs: Int = .max) async -> [ShowFrame] {
         await withCheckedContinuation { done in
             queue.async { [self] in
                 settle { _ in true }
                 isOver = true; newest = nil
-                encoder.async { [self] in done.resume(returning: frames.sorted { ($0.mark ?? 0) < ($1.mark ?? 0) }) }
+                encoder.async { [self] in
+                    let within = frames.map { frame in
+                        ShowFrame(mark: frame.mark, requestedMs: frame.requestedMs, capturedMs: min(frame.capturedMs, durationMs),
+                                  file: frame.file, cleanFile: frame.cleanFile, detail: frame.detail)
+                    }
+                    done.resume(returning: within.sorted { ($0.mark ?? 0) < ($1.mark ?? 0) })
+                }
             }
         }
     }
@@ -84,10 +110,20 @@ final class ShowStills: @unchecked Sendable {
 
     private func take(_ request: Request) {
         guard let picked = request.pick.picked, let clock else { return Self.log.error("no picture for a mark") }
-        // A copy, so the stream gets its buffer back however long the writing takes.
-        guard let image = Self.image(picked.picture) else { return Self.log.error("could not copy a mark's picture") }
-        let captured = min(clock.milliseconds(at: picked.at) ?? 0, request.mark.atMs)
-        encoder.async { [self] in write(request.mark, image: image, capturedMs: captured) }
+        guard let still = still(picked.picture, at: picked.at) else { return Self.log.error("no room for a mark's picture") }
+        // On the display since before the start: that is when it was first there to see.
+        let captured = clock.milliseconds(at: picked.at) ?? 0
+        encoder.async { [self] in write(request.mark, image: still.image, capturedMs: captured) }
+    }
+
+    /// A copy, so the stream gets its buffer back however long the writing takes. A burst of marks on a moving display
+    /// can outrun the writing: past the limit a mark goes without a picture rather than the Mac without memory.
+    private func still(_ picture: CVPixelBuffer, at instant: CaptureInstant) -> Still? {
+        if let last, last.at == instant { return last }
+        guard count.value.load(ordering: .relaxed) < Still.limit, let image = Self.image(picture) else { return nil }
+        let still = Still(image, at: instant, count: count)
+        last = still
+        return still
     }
 
     private func write(_ mark: ShowMark, image: CGImage, capturedMs: Int) {
