@@ -171,6 +171,12 @@ The web cases load editor bundles that aren't in Git: build them once with
 Release builds are arm64. Sparkle uses a signed ZIP for updates; the DMG is for
 installation. The development app has no update feed.
 
+`just internal` tries `main` in daily use before a release: it replaces
+`/Applications/Oops.app` with a Release build signed with your Developer ID
+certificate, and publishes nothing. About shows its build number, such as
+`0.4.1 (9.22)`, and the next public release still arrives as an update.
+`just internal --rollback` puts the replaced app back.
+
 ## Source layout
 
 - `Sources/Oops/`: app lifecycle, editor access, correction sessions, drop overlay,

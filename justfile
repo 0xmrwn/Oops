@@ -57,6 +57,11 @@ run *args:
 release *args:
     python3 script/release.py {{ args }}
 
+# Install main as this Mac's Oops, ahead of the next release and published to nobody (--rollback, --dry-run)
+[no-exit-message]
+internal *args:
+    python3 script/release_internal.py {{ args }}
+
 # Release build 0.1.0 updates itself to 0.1.1 from a localhost feed, as a separate test copy (no input, no window)
 [no-exit-message]
 update-test *args:
