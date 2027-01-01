@@ -31,7 +31,12 @@ PREVIOUS = Path.home() / "Library/Application Support/oops/Previous"
 
 def published(feed):
     """The version and build number the public feed offers."""
-    item = ElementTree.fromstring(feed).find("./channel/item")
+    try:
+        item = ElementTree.fromstring(feed).find("./channel/item")
+    except ElementTree.ParseError as error:
+        raise ValueError(f"the public feed is not valid XML: {error}") from error
+    if item is None:
+        raise ValueError("the public feed offers no release")
     version, number = (item.findtext(SPARKLE + name) for name in ("shortVersionString", "version"))
     if not version or not re.fullmatch(r"[1-9][0-9]*", number or ""):
         raise ValueError("the public feed names no version and whole build number")
@@ -108,10 +113,25 @@ def check_replacement(app, installed):
     run(command + [str(app)])
 
 
+def copies(listing):
+    """The apps in a `ps` listing that are this Oops, by pid. The update test's copy runs under its own identifier."""
+    found = {}
+    for line in listing.splitlines():
+        pid, _, executable = line.strip().partition(" ")
+        if not executable.endswith(".app/Contents/MacOS/oops"):
+            continue
+        app = Path(executable).parents[2]
+        try:
+            describe(app)
+        except (ValueError, OSError):
+            continue
+        found[int(pid)] = app
+    return found
+
+
 def running():
-    """Every running Oops: two copies would answer the same shortcuts."""
-    result = subprocess.run(["pgrep", "-x", "oops"], capture_output=True, text=True, check=False)
-    return [int(pid) for pid in result.stdout.split()]
+    """This user's running copies, wherever they are: two would answer the same shortcuts."""
+    return copies(run(["ps", "-x", "-U", str(os.getuid()), "-o", "pid=,comm="], capture=True))
 
 
 def quit_oops(seconds=10):
@@ -139,26 +159,31 @@ def swap(app, installed, previous):
             previous.mkdir(parents=True, exist_ok=True)
             kept = previous / f"Oops-{replaced['version']}-{replaced['build_number']}.zip"
             run(["ditto", "-c", "-k", "--keepParent", str(installed), str(stage / "old.zip")])
-        quit_oops()
-        if installed.exists():
-            installed.rename(old)
-        try:
-            new.rename(installed)
-        except OSError:
-            if old.exists():
-                old.rename(installed)
-            raise
-        if kept:
             shutil.move(str(stage / "old.zip"), str(kept))
-            for archive in previous.glob("Oops-*.zip"):
-                if archive != kept:
-                    archive.unlink()
+        try:
+            quit_oops()
+            if installed.exists():
+                installed.rename(old)
+            try:
+                new.rename(installed)
+            except OSError:
+                if old.exists():
+                    old.rename(installed)
+                raise
+        except (ValueError, OSError):
+            # Still installed, so there is nothing to roll back to.
+            if kept:
+                kept.unlink()
+            raise
+    for archive in previous.glob("Oops-*.zip") if kept else ():
+        if archive != kept:
+            archive.unlink()
 
 
 def launch(app, seconds=10):
     run(["open", str(app)])
     deadline = time.monotonic() + seconds
-    while not running():
+    while app not in running().values():
         if time.monotonic() > deadline:
             raise ValueError(f"{app} did not start")
         time.sleep(0.1)

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import release_internal
 from release_bundle import BUNDLE_ID, validate_version
-from release_internal import developer_id, next_version, published, roll_back, swap
+from release_internal import copies, developer_id, next_version, published, roll_back, swap
 
 FEED = """<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
 <sparkle:version>{build}</sparkle:version><sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
@@ -42,6 +42,9 @@ class InternalNumberTests(unittest.TestCase):
         for build in ("", "9.22"):
             with self.subTest(build=build), self.assertRaises(ValueError):
                 published(FEED.format(build=build))
+        for feed in ("<html>Not found", "<rss><channel/></rss>"):
+            with self.subTest(feed=feed), self.assertRaises(ValueError):
+                published(feed)
 
     def test_the_version_is_the_changelogs_newest(self):
         self.assertEqual(next_version("# Changelog\n\n`## X.Y.Z`\n\n## 0.4.1 (unreleased)\n\n## 0.4.0\n"), "0.4.1")
@@ -109,6 +112,18 @@ class InternalInstallTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     swap(bundle(self.root / name / "Oops.app", "0.4.1", "9.22"), self.installed, self.previous)
                 self.assertEqual((self.number(), self.kept()), ("9", []))
+
+    def test_an_app_that_cannot_be_kept_is_not_replaced(self):
+        self.previous.write_text("a file where the folder should be")
+        with self.assertRaises(OSError):
+            self.put("9.22")
+        self.assertEqual(self.number(), "9")
+
+    def test_only_copies_of_this_oops_are_quit(self):
+        test_copy = bundle(self.root / "test/Oops.app", "0.1.0", "1", identifier=f"{BUNDLE_ID}.update-test")
+        apps = {10: self.installed, 11: test_copy, 12: self.root / "gone/Oops.app"}
+        listing = "".join(f"{pid:>5} {app}/Contents/MacOS/oops\n" for pid, app in apps.items())
+        self.assertEqual(copies(listing + "   13 /usr/local/bin/oops\n"), {10: self.installed})
 
     def test_a_failed_swap_puts_the_old_app_back(self):
         rename = Path.rename
