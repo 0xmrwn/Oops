@@ -139,7 +139,7 @@ def options():
     return parser, parser.parse_args()
 
 
-def build(args):
+def build(args, internal=False):
     version = args.version
     if args.from_tag:
         if run(["git", "status", "--porcelain"], capture=True).strip():
@@ -149,7 +149,7 @@ def build(args):
             .strip()
             .removeprefix("v")
         )
-    validate_version(version, args.build_number)
+    validate_version(version, args.build_number, internal)
     if args.jobs < 1:
         raise ValueError("jobs must be positive")
     fingerprint = validate_identity(args.signing_identity, run) if args.signing_identity else None

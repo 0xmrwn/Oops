@@ -7,6 +7,7 @@ Oops is a macOS menu-bar app that corrects an unsent draft in place, in whicheve
 - `just check [base]` is the gate. It checks only what changed since `base` (default: uncommitted changes), cheapest first, and stops at the first failure: the commit hooks, then the Swift build, then the unit tests when `OopsCore`, `OopsEval` or the tests changed. It prints one line per step; the full output is in `.build/check.log`.
 - `just test` runs every unit test; `just setup` installs the pinned tools (`mise.toml`) and the commit hook. `just ci` is CI's gate: every hook on every file, the build and all tests.
 - `just update-test` proves a Release build updates itself through Sparkle, as a separate windowless copy (`dev.0xmrwn.oops.update-test`) beside the real Oops.
+- `just internal` installs the newest `main` in `/Applications` as a signed Release build, numbered between two public ones (9.22) and published to nobody; `--rollback` puts the replaced app back. It quits and reopens Oops, so run it only when asked.
 - `just e2e` runs the quick end-to-end set (native cases, WebKit, one case per bake-off failure class); `just e2e --full` adds every web case in Chrome and Zen. These, `just run` and the `fixtures/*/run.*` scripts bring windows to the front and type into them. Ask before running them when someone may be using the Mac.
 
 `just check` and `just test` are local, quick and safe: run them whenever they help, without asking.

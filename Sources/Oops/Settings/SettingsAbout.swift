@@ -12,7 +12,18 @@ struct AboutPage: View {
     private static let source = URL(string: "https://github.com/0xmrwn/oops")!
     /// The page of THIRD_PARTY_NOTICES.md; the bundle carries the file and each licence text (Resources/Licenses).
     private static let notices = URL(string: "https://github.com/0xmrwn/oops/blob/main/THIRD_PARTY_NOTICES.md")!
-    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—" }
+    static var version: String {
+        label(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+    }
+
+    /// Internal builds (`just internal`) share their version with the release to come, so they add their build
+    /// number, the only kind with a dot: 0.4.1 (9.22).
+    static func label(version: String?, build: String?) -> String {
+        guard let version else { return "—" }
+        guard let build, build.contains(".") else { return version }
+        return "\(version) (\(build))"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {

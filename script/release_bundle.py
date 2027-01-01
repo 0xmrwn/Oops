@@ -35,10 +35,14 @@ MICROPHONE_USAGE = "Oops listens while you dictate or record a walkthrough, and 
 AUTOMATION_USAGE = "Oops pauses this player while you dictate and resumes it after, when you choose Pause media."
 
 
-def validate_version(version, build_number):
+def validate_version(version, build_number, internal=False):
     if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
         raise ValueError("version must be three numeric components, e.g. 0.1.0")
-    if not re.fullmatch(r"[1-9][0-9]*", build_number):
+    if internal:
+        # Above the published build it follows, below the next one.
+        if not re.fullmatch(r"[1-9][0-9]*\.[1-9][0-9]*", build_number):
+            raise ValueError("an internal build number is the published one, a dot and a positive integer, e.g. 9.22")
+    elif not re.fullmatch(r"[1-9][0-9]*", build_number):
         raise ValueError("build number must be a positive integer; increase it for each published build")
 
 
